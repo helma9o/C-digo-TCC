@@ -1,0 +1,17 @@
+# Bancos de dados locais
+*.db
+*.sqlite
+*.sqlite3
+
+# Ambiente virtual e artefatos Python
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Variáveis de ambiente locais
+.env
+
+# Configurações pessoais do editor
+.vscode/

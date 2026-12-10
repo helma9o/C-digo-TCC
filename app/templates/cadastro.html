@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+
+{% block title %}Cadastro de Administrador - DIGISUS Mirador{% endblock %}
+{% block body_class %}auth-page{% endblock %}
+
+{% block content %}
+    <div class="form-card">
+        <h2>Cadastro de Administrador</h2>
+
+        {% if logged_user %}
+            <p>Usuário logado: <strong>{{ logged_user }}</strong>{% if is_admin %} (administrador){% endif %}</p>
+        {% endif %}
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                <div class="flash-container">
+                    {% for category, message in messages %}
+                        <div class="alert alert-{{ category if category in ['success', 'error', 'warning', 'info'] else 'info' }}">
+                            {{ message }}
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        {% endwith %}
+
+        <form method="POST" action="{{ url_for('auth.cadastro_post') }}" id="cadastroForm">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <div class="form-group">
+                <label for="nome">Nome Completo:</label>
+                <input type="text" id="nome" name="nome" required
+                       value="{{ form_data.get('nome', '') if form_data else '' }}"
+                       placeholder="Digite seu nome completo">
+            </div>
+
+            <div class="form-group">
+                <label for="email">Email (Login):</label>
+                <input type="email" id="email" name="email" required
+                       value="{{ form_data.get('email', '') if form_data else '' }}"
+                       placeholder="seu.email@exemplo.com">
+            </div>
+
+            <div class="form-group">
+                <label for="senha">Senha:</label>
+                <input type="password" id="senha" name="senha" required
+                       placeholder="Mínimo de 8 caracteres" minlength="8" autocomplete="new-password">
+                <div class="password-strength" id="passwordStrength"></div>
+            </div>
+
+            <div class="form-group">
+                <label for="confirmar_senha">Confirmar Senha:</label>
+                <input type="password" id="confirmar_senha" name="confirmar_senha" required
+                       placeholder="Confirme sua senha" minlength="8" autocomplete="new-password">
+            </div>
+
+            <button type="submit" class="btn btn-success">Cadastrar Administrador</button>
+        </form>
+
+        <a href="{{ url_for('painel.painel') if logged_user else url_for('auth.login') }}" class="back-link">
+            ← Voltar ao {{ 'Painel' if logged_user else 'Login' }}
+        </a>
+    </div>
+{% endblock %}
+
+{% block extra_js %}
+    <script>
+        document.getElementById('senha').addEventListener('input', function() {
+            const senha = this.value;
+            const strengthIndicator = document.getElementById('passwordStrength');
+
+            if (senha.length === 0) {
+                strengthIndicator.textContent = '';
+                strengthIndicator.className = 'password-strength';
+                return;
+            }
+
+            let strength = 0;
+            const feedback = [];
+
+            if (senha.length >= 8) strength++;
+            else feedback.push('pelo menos 8 caracteres');
+
+            if (/[a-z]/.test(senha)) strength++;
+            else feedback.push('letra minúscula');
+
+            if (/[A-Z]/.test(senha)) strength++;
+            else feedback.push('letra maiúscula');
+
+            if (/[0-9]/.test(senha)) strength++;
+            else feedback.push('número');
+
+            if (/[^A-Za-z0-9]/.test(senha)) strength++;
+            else feedback.push('caractere especial');
+
+            strengthIndicator.className = 'password-strength';
+
+            if (strength <= 2) {
+                strengthIndicator.classList.add('weak');
+                strengthIndicator.textContent = 'Fraca: ' + feedback.join(', ');
+            } else if (strength <= 3) {
+                strengthIndicator.classList.add('medium');
+                strengthIndicator.textContent = 'Média: considere adicionar ' + feedback.join(', ');
+            } else {
+                strengthIndicator.classList.add('strong');
+                strengthIndicator.textContent = 'Forte!';
+            }
+        });
+
+        document.getElementById('cadastroForm').addEventListener('submit', function(e) {
+            const senha = document.getElementById('senha').value;
+            const confirmarSenha = document.getElementById('confirmar_senha').value;
+
+            if (senha !== confirmarSenha) {
+                alert('As senhas não coincidem!');
+                e.preventDefault();
+                return false;
+            }
+
+            if (senha.length < 8) {
+                alert('A senha deve ter pelo menos 8 caracteres!');
+                e.preventDefault();
+                return false;
+            }
+        });
+    </script>
+{% endblock %}

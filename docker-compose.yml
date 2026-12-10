@@ -1,0 +1,29 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: digisus_web
+    restart: unless-stopped
+    environment:
+      FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-troque-esta-chave-em-producao}
+      DIGISUS_DB_PATH: /data/banco.db
+      FLASK_SESSION_COOKIE_SECURE: ${FLASK_SESSION_COOKIE_SECURE:-0}
+    volumes:
+      - digisus_data:/data
+    expose:
+      - "8000"
+
+  webserver:
+    image: nginx:1.25-alpine
+    container_name: digisus_webserver
+    restart: unless-stopped
+    ports:
+      - "8000:80"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - web
+
+volumes:
+  digisus_data:

@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+
+{% block title %}Importar Produção via CSV - DIGISUS Mirador{% endblock %}
+{% block body_class %}form-page{% endblock %}
+
+{% block content %}
+    <div class="form-card">
+        <h2>Importar Produção (CSV)</h2>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                <div class="flash-container">
+                    {% for category, message in messages %}
+                        <div class="alert alert-{{ category if category in ['success', 'error', 'warning', 'info'] else 'info' }}">
+                            {{ message }}
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        {% endwith %}
+
+        <div class="alert alert-info">
+            <p style="margin-top:0;"><strong>Formato esperado do CSV:</strong> separador <code>;</code> ou <code>,</code> em UTF-8.</p>
+            <p style="margin-bottom:6px;">
+                Colunas obrigatórias: <code>data_atendimento</code> (AAAA-MM-DD), <code>servico</code> e ao menos uma identificação
+                (<code>cpf</code>, <code>cartao_sus</code> ou <code>paciente_id</code>). Opcionais: <code>quantidade</code>, <code>valor</code>, <code>observacao</code>.
+            </p>
+            <a href="{{ url_for('producao.modelo_csv') }}">Baixar planilha modelo (modelo_producao.csv)</a>
+        </div>
+
+        <form method="POST" action="{{ url_for('producao.producao_importar_post') }}" enctype="multipart/form-data">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <div class="form-group">
+                <label for="arquivo">Arquivo CSV</label>
+                <input type="file" id="arquivo" name="arquivo" accept=".csv,text/csv" required>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Importar Registros</button>
+        </form>
+
+        {% if relatorio %}
+            <div style="margin-top: 24px;">
+                <h3>Resumo da Importação</h3>
+                <div class="import-summary">
+                    <span>Linhas lidas: <strong>{{ relatorio.total_lidas }}</strong></span>
+                    <span>Importadas: <strong class="status-ok">{{ relatorio.importadas }}</strong></span>
+                    <span>Ignoradas: <strong class="status-invalid">{{ relatorio.ignoradas }}</strong></span>
+                </div>
+
+                {% if relatorio.erros %}
+                    <div class="alert alert-warning">
+                        <strong>Linhas com erro:</strong>
+                        <ul>
+                            {% for err in relatorio.erros %}
+                                <li>Linha {{ err.linha }}: {{ err.motivo }}</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                {% endif %}
+            </div>
+        {% endif %}
+
+        <a href="{{ url_for('producao.listar_producao') }}" class="back-link">← Voltar para Produção</a>
+    </div>
+{% endblock %}

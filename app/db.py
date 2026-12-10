@@ -1,0 +1,98 @@
+from pathlib import Path
+import sqlite3
+
+from flask import current_app, g
+
+
+def get_db() -> sqlite3.Connection:
+    """Retorna a conexão SQLite da requisição atual com foreign keys ativadas."""
+    if 'db' not in g:
+        conn = sqlite3.connect(current_app.config['DB_PATH'])
+        conn.row_factory = sqlite3.Row
+        conn.execute('PRAGMA foreign_keys = ON')
+        g.db = conn
+    return g.db
+
+
+def close_db(exception=None) -> None:
+    """Fecha a conexão SQLite ao final da requisição."""
+    db = g.pop('db', None)
+    if db is not None:
+        db.close()
+
+
+def table_exists(cursor: sqlite3.Cursor, name: str) -> bool:
+    """Verifica se uma tabela existe no banco SQLite."""
+    try:
+        cursor.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name = ?", (name,))
+        return cursor.fetchone() is not None
+    except sqlite3.Error:
+        return False
+
+
+def init_db(db_path: Path | str) -> Path:
+    """Cria ou atualiza o schema SQLite com tabelas e índices necessários."""
+    db_path = Path(db_path)
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(db_path))
+    try:
+        cursor = conn.cursor()
+        cursor.execute('PRAGMA foreign_keys = ON')
+
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS usuarios (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nome TEXT NOT NULL,
+                email TEXT UNIQUE NOT NULL,
+                senha TEXT NOT NULL DEFAULT '',
+                data_criacao TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                is_admin INTEGER NOT NULL DEFAULT 0
+            )
+        ''')
+
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS pacientes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nome TEXT NOT NULL,
+                cpf TEXT NOT NULL,
+                cartao_sus TEXT NOT NULL,
+                data_nascimento TEXT,
+                status TEXT NOT NULL DEFAULT 'Ativo',
+                data_criacao TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        ''')
+
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS producao (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                paciente_id INTEGER NOT NULL,
+                data_atendimento TEXT NOT NULL,
+                servico TEXT NOT NULL,
+                quantidade INTEGER NOT NULL DEFAULT 1,
+                valor REAL NOT NULL DEFAULT 0,
+                observacao TEXT,
+                FOREIGN KEY(paciente_id) REFERENCES pacientes(id)
+            )
+        ''')
+
+        cursor.execute('PRAGMA table_info(usuarios)')
+        colunas = [row[1] for row in cursor.fetchall()]
+        if 'senha' not in colunas:
+            cursor.execute("ALTER TABLE usuarios ADD COLUMN senha TEXT NOT NULL DEFAULT ''")
+        if 'is_admin' not in colunas:
+            cursor.execute('ALTER TABLE usuarios ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0')
+
+        cursor.execute('CREATE INDEX IF NOT EXISTS idx_pacientes_cpf ON pacientes(cpf)')
+        cursor.execute('CREATE INDEX IF NOT EXISTS idx_pacientes_cartao_sus ON pacientes(cartao_sus)')
+        cursor.execute('CREATE INDEX IF NOT EXISTS idx_producao_paciente ON producao(paciente_id, data_atendimento)')
+
+        conn.commit()
+    finally:
+        conn.close()
+
+    return db_path
+
+
+def init_app(app) -> None:
+    """Registra o encerramento automático da conexão no contexto do app Flask."""
+    app.teardown_appcontext(close_db)

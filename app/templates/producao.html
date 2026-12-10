@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+
+{% block title %}Produção Ambulatorial - DIGISUS Mirador{% endblock %}
+
+{% block content %}
+    <div class="panel-container">
+        <div class="header">
+            <div>
+                <h2>Registros de Produção</h2>
+                {% if logged_user %}
+                    <p style="margin: 4px 0 0;">Usuário logado: <strong>{{ logged_user }}</strong>{% if is_admin %} (administrador){% endif %}</p>
+                {% endif %}
+            </div>
+            <div class="header-actions nav-links">
+                <a href="{{ url_for('painel.painel') }}">Painel</a>
+                <a href="{{ url_for('producao.listar_producao') }}">Produção</a>
+                {% if is_admin %}
+                    <a href="{{ url_for('producao.producao_novo') }}">Novo Registro</a>
+                    <a href="{{ url_for('producao.producao_importar') }}">Importar CSV</a>
+                {% endif %}
+                <form method="POST" action="{{ url_for('auth.logout') }}" style="display:inline; margin:0;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn-link">Sair</button>
+                </form>
+            </div>
+        </div>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                <div class="flash-container">
+                    {% for category, message in messages %}
+                        <div class="alert alert-{{ category if category in ['success', 'error', 'warning', 'info'] else 'info' }}">
+                            {{ message }}
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        {% endwith %}
+
+        <div class="card">
+            <div style="display:flex; justify-content: space-between; align-items:center; flex-wrap: wrap; gap: 10px;">
+                <h3 style="margin:0;">Atendimentos e Procedimentos</h3>
+                {% if is_admin %}
+                    <div class="table-actions">
+                        <a href="{{ url_for('producao.producao_novo') }}" class="btn btn-success btn-sm">Novo Registro</a>
+                        <a href="{{ url_for('producao.producao_importar') }}" class="btn btn-primary btn-sm">Importar CSV</a>
+                    </div>
+                {% endif %}
+            </div>
+
+            <form method="GET" action="{{ url_for('producao.listar_producao') }}" class="filter-bar">
+                <div class="filter-field">
+                    <label for="q">Buscar por paciente, serviço ou observação</label>
+                    <input type="text" id="q" name="q" value="{{ filtros.q }}" placeholder="Ex.: Consulta ou Maria">
+                </div>
+                <div class="filter-field" style="max-width: 170px;">
+                    <label for="data_inicio">Data inicial</label>
+                    <input type="date" id="data_inicio" name="data_inicio" value="{{ filtros.data_inicio }}">
+                </div>
+                <div class="filter-field" style="max-width: 170px;">
+                    <label for="data_fim">Data final</label>
+                    <input type="date" id="data_fim" name="data_fim" value="{{ filtros.data_fim }}">
+                </div>
+                <div class="filter-actions">
+                    <button type="submit" class="btn btn-primary btn-sm">Filtrar</button>
+                    <a href="{{ url_for('producao.listar_producao') }}" class="btn btn-secondary btn-sm">Limpar</a>
+                </div>
+            </form>
+
+            <p style="margin: 6px 0; font-size: 14px; color: #555;">
+                Total encontrado: <strong>{{ total_registros }}</strong> registro(s).
+            </p>
+
+            {% if registros %}
+                <div class="table-wrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Data</th>
+                                <th>Paciente</th>
+                                <th>Serviço</th>
+                                <th>Qtd</th>
+                                <th>Valor</th>
+                                <th>Observação</th>
+                                {% if is_admin %}
+                                    <th>Ações</th>
+                                {% endif %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in registros %}
+                                <tr>
+                                    <td>{{ item.id }}</td>
+                                    <td>{{ item.data_atendimento }}</td>
+                                    <td>
+                                        {% if item.paciente_nome %}
+                                            {{ item.paciente_nome }}
+                                            <small style="color:#666;">({{ formatar_cpf(item.paciente_cpf) }})</small>
+                                        {% else %}
+                                            <span class="status-invalid">Órfão (paciente_id={{ item.paciente_id }})</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>{{ item.servico }}</td>
+                                    <td>{{ item.quantidade }}</td>
+                                    <td>R$ {{ '%.2f'|format(item.valor) }}</td>
+                                    <td>{{ item.observacao or '-' }}</td>
+                                    {% if is_admin %}
+                                        <td>
+                                            <form method="POST"
+                                                  action="{{ url_for('producao.producao_excluir', producao_id=item.id) }}"
+                                                  onsubmit="return confirm('Confirma excluir este registro de produção?');"
+                                                  style="display:inline; margin:0;">
+                                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                                <button type="submit" class="btn btn-danger btn-sm">Excluir</button>
+                                            </form>
+                                        </td>
+                                    {% endif %}
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                {% if total_pages > 1 %}
+                    <div class="pagination">
+                        <span>Página <strong>{{ page }}</strong> de <strong>{{ total_pages }}</strong></span>
+                        <div class="pagination-links">
+                            {% if page > 1 %}
+                                <a href="{{ url_for('producao.listar_producao', page=page-1, per_page=per_page, q=filtros.q, data_inicio=filtros.data_inicio, data_fim=filtros.data_fim) }}"
+                                   class="btn btn-secondary btn-sm">← Anterior</a>
+                            {% endif %}
+                            {% if page < total_pages %}
+                                <a href="{{ url_for('producao.listar_producao', page=page+1, per_page=per_page, q=filtros.q, data_inicio=filtros.data_inicio, data_fim=filtros.data_fim) }}"
+                                   class="btn btn-secondary btn-sm">Próxima →</a>
+                            {% endif %}
+                        </div>
+                    </div>
+                {% endif %}
+            {% else %}
+                <div class="alert alert-warning" style="margin-top: 12px;">Nenhum registro de produção encontrado.</div>
+            {% endif %}
+        </div>
+    </div>
+{% endblock %}

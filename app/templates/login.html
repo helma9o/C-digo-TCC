@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+
+{% block title %}Login - DIGISUS Mirador{% endblock %}
+{% block body_class %}login-page{% endblock %}
+
+{% block content %}
+    <div class="login-shell">
+        <aside class="login-brand">
+            <div class="login-brand-stripe"></div>
+
+            <div class="login-logo-wrap">
+                <img src="{{ url_for('static', filename='img/logo-digisus.svg') }}"
+                     alt="Logotipo DIGISUS Mirador - Referência SUS"
+                     class="login-logo" />
+                <div>
+                    <span class="sus-pill">SISTEMA ÚNICO DE SAÚDE • MIRADOR - MA</span>
+                    <h1 class="brand-title">DIGISUS <span>MIRADOR</span></h1>
+                </div>
+            </div>
+
+            <p class="brand-subtitle">
+                Plataforma municipal de monitoramento, validação de cadastros e auditoria da produção ambulatorial do SUS.
+            </p>
+
+            <ul class="brand-features">
+                <li>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+                    <span>Validação oficial de CPF e Cartão SUS (CNS)</span>
+                </li>
+                <li>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+                    <span>Detecção automática de duplicidades e erros</span>
+                </li>
+                <li>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+                    <span>Controle e exportação de relatórios da produção</span>
+                </li>
+            </ul>
+
+            <div class="sus-badge-footer">
+                <span class="sus-cross-mini" aria-hidden="true">+</span>
+                <span>Saúde Pública Digital • Auditoria Integrada SUS</span>
+            </div>
+        </aside>
+
+        <section class="login-panel">
+            <div class="login-panel-header">
+                <h2>Acesso ao Sistema</h2>
+                <p>Informe seu email e senha para entrar no painel.</p>
+            </div>
+
+            {% if logged_user %}
+                <div class="alert alert-info">
+                    Usuário logado: <strong>{{ logged_user }}</strong>{% if is_admin %} (administrador){% endif %}
+                </div>
+            {% endif %}
+
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    <div class="flash-container">
+                        {% for category, message in messages %}
+                            <div class="alert alert-{{ category if category in ['success', 'error', 'warning', 'info'] else 'info' }}">
+                                {{ message }}
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            {% endwith %}
+
+            <form method="POST" action="{{ url_for('auth.login_post') }}" class="login-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                <div class="form-group">
+                    <label for="username">Email</label>
+                    <input type="email" id="username" name="username" required
+                           value="{{ form_data.get('username', '') if form_data else '' }}"
+                           placeholder="seu.email@exemplo.com" autocomplete="username">
+                </div>
+
+                <div class="form-group">
+                    <label for="password">Senha</label>
+                    <input type="password" id="password" name="password" required
+                           placeholder="Digite sua senha" autocomplete="current-password">
+                </div>
+
+                <button type="submit" class="btn btn-primary login-submit">Entrar no Sistema</button>
+            </form>
+
+            {% if is_admin or not admin_exists %}
+                <a href="{{ url_for('auth.cadastro') }}" class="aux-link">
+                    {% if not admin_exists %}
+                        Primeiro acesso? Cadastre o administrador
+                    {% else %}
+                        Cadastrar novo administrador
+                    {% endif %}
+                </a>
+            {% endif %}
+
+            <div class="login-panel-footer">
+                DIGISUS Mirador • Gestão e Auditoria em Saúde
+            </div>
+        </section>
+    </div>
+{% endblock %}
