@@ -70,6 +70,7 @@ def init_db(db_path: Path | str) -> Path:
                 servico TEXT NOT NULL,
                 quantidade INTEGER NOT NULL DEFAULT 1,
                 valor REAL NOT NULL DEFAULT 0,
+                ubs TEXT NOT NULL DEFAULT '',
                 observacao TEXT,
                 FOREIGN KEY(paciente_id) REFERENCES pacientes(id)
             )
@@ -81,6 +82,11 @@ def init_db(db_path: Path | str) -> Path:
             cursor.execute("ALTER TABLE usuarios ADD COLUMN senha TEXT NOT NULL DEFAULT ''")
         if 'is_admin' not in colunas:
             cursor.execute('ALTER TABLE usuarios ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0')
+
+        cursor.execute('PRAGMA table_info(producao)')
+        colunas_producao = [row[1] for row in cursor.fetchall()]
+        if 'ubs' not in colunas_producao:
+            cursor.execute("ALTER TABLE producao ADD COLUMN ubs TEXT NOT NULL DEFAULT ''")
 
         cursor.execute('CREATE INDEX IF NOT EXISTS idx_pacientes_cpf ON pacientes(cpf)')
         cursor.execute('CREATE INDEX IF NOT EXISTS idx_pacientes_cartao_sus ON pacientes(cartao_sus)')

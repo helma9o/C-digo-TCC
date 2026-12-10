@@ -26,6 +26,7 @@
         {% endif %}
 
         {% set selected_paciente = form_data.get('paciente_id', '') if form_data else '' %}
+        {% set selected_ubs = form_data.get('ubs', '') if form_data else '' %}
 
         <form method="POST" action="{{ url_for('producao.producao_novo_post') }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -62,10 +63,13 @@
             </div>
 
             <div class="form-group">
-                <label for="valor">Valor (R$)</label>
-                <input type="text" id="valor" name="valor"
-                       value="{{ form_data.get('valor', '0.00') if form_data else '0.00' }}"
-                       placeholder="0.00">
+                <label for="ubs">UBS (Unidade Básica de Saúde)</label>
+                <select id="ubs" name="ubs" required>
+                    <option value="">Selecione a UBS...</option>
+                    {% for u in ubs_opcoes %}
+                        <option value="{{ u }}" {% if selected_ubs == u %}selected{% endif %}>{{ u }}</option>
+                    {% endfor %}
+                </select>
             </div>
 
             <div class="form-group">

@@ -23,7 +23,10 @@
             <p style="margin-top:0;"><strong>Formato esperado do CSV:</strong> separador <code>;</code> ou <code>,</code> em UTF-8.</p>
             <p style="margin-bottom:6px;">
                 Colunas obrigatórias: <code>data_atendimento</code> (AAAA-MM-DD), <code>servico</code> e ao menos uma identificação
-                (<code>cpf</code>, <code>cartao_sus</code> ou <code>paciente_id</code>). Opcionais: <code>quantidade</code>, <code>valor</code>, <code>observacao</code>.
+                (<code>cpf</code>, <code>cartao_sus</code> ou <code>paciente_id</code>). Opcionais: <code>quantidade</code>, <code>ubs</code>, <code>observacao</code>.
+            </p>
+            <p style="margin-bottom:8px; font-size: 13px;">
+                <strong>UBS aceitas:</strong> {{ ubs_opcoes|join(', ') }}.
             </p>
             <a href="{{ url_for('producao.modelo_csv') }}">Baixar planilha modelo (modelo_producao.csv)</a>
         </div>

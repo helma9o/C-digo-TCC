@@ -50,8 +50,17 @@
 
             <form method="GET" action="{{ url_for('producao.listar_producao') }}" class="filter-bar">
                 <div class="filter-field">
-                    <label for="q">Buscar por paciente, serviço ou observação</label>
-                    <input type="text" id="q" name="q" value="{{ filtros.q }}" placeholder="Ex.: Consulta ou Maria">
+                    <label for="q">Buscar por paciente, serviço, UBS ou observação</label>
+                    <input type="text" id="q" name="q" value="{{ filtros.q }}" placeholder="Ex.: Consulta, UBS ou Maria">
+                </div>
+                <div class="filter-field" style="max-width: 240px;">
+                    <label for="ubs">UBS</label>
+                    <select id="ubs" name="ubs">
+                        <option value="" {% if not filtros.ubs %}selected{% endif %}>Todas as UBS</option>
+                        {% for u in ubs_opcoes %}
+                            <option value="{{ u }}" {% if filtros.ubs == u %}selected{% endif %}>{{ u }}</option>
+                        {% endfor %}
+                    </select>
                 </div>
                 <div class="filter-field" style="max-width: 170px;">
                     <label for="data_inicio">Data inicial</label>
@@ -81,7 +90,7 @@
                                 <th>Paciente</th>
                                 <th>Serviço</th>
                                 <th>Qtd</th>
-                                <th>Valor</th>
+                                <th>UBS</th>
                                 <th>Observação</th>
                                 {% if is_admin %}
                                     <th>Ações</th>
@@ -103,7 +112,7 @@
                                     </td>
                                     <td>{{ item.servico }}</td>
                                     <td>{{ item.quantidade }}</td>
-                                    <td>R$ {{ '%.2f'|format(item.valor) }}</td>
+                                    <td>{{ item.ubs or '-' }}</td>
                                     <td>{{ item.observacao or '-' }}</td>
                                     {% if is_admin %}
                                         <td>
@@ -127,11 +136,11 @@
                         <span>Página <strong>{{ page }}</strong> de <strong>{{ total_pages }}</strong></span>
                         <div class="pagination-links">
                             {% if page > 1 %}
-                                <a href="{{ url_for('producao.listar_producao', page=page-1, per_page=per_page, q=filtros.q, data_inicio=filtros.data_inicio, data_fim=filtros.data_fim) }}"
+                                <a href="{{ url_for('producao.listar_producao', page=page-1, per_page=per_page, q=filtros.q, ubs=filtros.ubs, data_inicio=filtros.data_inicio, data_fim=filtros.data_fim) }}"
                                    class="btn btn-secondary btn-sm">← Anterior</a>
                             {% endif %}
                             {% if page < total_pages %}
-                                <a href="{{ url_for('producao.listar_producao', page=page+1, per_page=per_page, q=filtros.q, data_inicio=filtros.data_inicio, data_fim=filtros.data_fim) }}"
+                                <a href="{{ url_for('producao.listar_producao', page=page+1, per_page=per_page, q=filtros.q, ubs=filtros.ubs, data_inicio=filtros.data_inicio, data_fim=filtros.data_fim) }}"
                                    class="btn btn-secondary btn-sm">Próxima →</a>
                             {% endif %}
                         </div>

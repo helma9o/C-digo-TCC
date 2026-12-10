@@ -254,7 +254,7 @@ class TestPhase3Features(unittest.TestCase):
                 'data_atendimento': '2026-12-01',
                 'servico': 'Consulta Clínica',
                 'quantidade': '0',
-                'valor': '45,50',
+                'ubs': 'UBS PASTORA SIQUEIRA',
                 'observacao': 'Teste',
             },
         )
@@ -271,7 +271,7 @@ class TestPhase3Features(unittest.TestCase):
                 'data_atendimento': '2026-12-01',
                 'servico': 'Consulta Clínica',
                 'quantidade': '2',
-                'valor': '45,50',
+                'ubs': 'UBS PASTORA SIQUEIRA',
                 'observacao': 'Atendimento UBS',
             },
             follow_redirects=True,
@@ -280,7 +280,8 @@ class TestPhase3Features(unittest.TestCase):
         body = resp.get_data(as_text=True)
         self.assertIn('Registro de produção salvo com sucesso.', body)
         self.assertIn('Consulta Clínica', body)
-        self.assertIn('R$ 45.50', body)
+        self.assertIn('UBS PASTORA SIQUEIRA', body)
+        self.assertNotIn('R$', body)
 
         # Duplicidade bloqueada no formulário
         resp = self.client.get('/producao/novo')
@@ -293,7 +294,7 @@ class TestPhase3Features(unittest.TestCase):
                 'data_atendimento': '2026-12-01',
                 'servico': 'consulta clínica',
                 'quantidade': '1',
-                'valor': '0',
+                'ubs': 'UBS PASTORA SIQUEIRA',
             },
         )
         self.assertIn('Já existe um registro de produção', resp.get_data(as_text=True))
@@ -302,16 +303,16 @@ class TestPhase3Features(unittest.TestCase):
         resp_modelo = self.client.get('/producao/modelo-csv')
         self.assertEqual(resp_modelo.status_code, 200)
         self.assertIn('text/csv', resp_modelo.headers['Content-Type'])
-        self.assertIn('cpf;cartao_sus;data_atendimento;servico;quantidade;valor;observacao', resp_modelo.get_data(as_text=True))
+        self.assertIn('cpf;cartao_sus;data_atendimento;servico;quantidade;ubs;observacao', resp_modelo.get_data(as_text=True))
 
         # Importação CSV: 2 válidas (CPF + CNS), 1 duplicada, 1 quantidade inválida, 1 paciente inexistente
         csv_content = '\n'.join([
-            'cpf;cartao_sus;data_atendimento;servico;quantidade;valor;observacao',
-            f'{cpf1};;2026-12-02;Exame Sangue;1;25,00;Coleta manhã',
-            f';{cns2};2026-12-03;Vacina Gripe;1;0;Campanha',
-            f'{cpf1};;2026-12-01;Consulta Clínica;1;10;Duplicada do form',
-            f'{cpf2};;2026-12-04;Curativo;0;5;Qtd zero',
-            '99999999999;;2026-12-05;Raio-X;1;30;Paciente desconhecido',
+            'cpf;cartao_sus;data_atendimento;servico;quantidade;ubs;observacao',
+            f'{cpf1};;2026-12-02;Exame Sangue;1;UBS MARIA JOSÉ DE CARVALHO;Coleta manhã',
+            f';{cns2};2026-12-03;Vacina Gripe;1;UBS POV IBIPIRA;Campanha',
+            f'{cpf1};;2026-12-01;Consulta Clínica;1;UBS JOSÉ MATIAS;Duplicada do form',
+            f'{cpf2};;2026-12-04;Curativo;0;UBS MAURICIO CABRAL;Qtd zero',
+            '99999999999;;2026-12-05;Raio-X;1;UBS PASTORA SIQUEIRA;Paciente desconhecido',
         ])
         resp_imp = self.client.get('/producao/importar')
         csrf = extract_csrf(resp_imp.get_data(as_text=True))
@@ -335,10 +336,11 @@ class TestPhase3Features(unittest.TestCase):
             total_prod = conn.execute('SELECT COUNT(*) FROM producao').fetchone()[0]
             self.assertEqual(total_prod, 3)
 
-        # Filtro em /producao e exclusão
-        resp_list = self.client.get('/producao?q=Vacina&data_inicio=2026-12-03&data_fim=2026-12-03')
+        # Filtro por UBS e data em /producao e exclusão
+        resp_list = self.client.get('/producao?q=Vacina&ubs=UBS+POV+IBIPIRA&data_inicio=2026-12-03&data_fim=2026-12-03')
         body_list = resp_list.get_data(as_text=True)
         self.assertIn('Vacina Gripe', body_list)
+        self.assertIn('UBS POV IBIPIRA', body_list)
         self.assertNotIn('Exame Sangue', body_list)
 
         csrf = extract_csrf(body_list)
