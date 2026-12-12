@@ -82,6 +82,11 @@ class TestAppFlows(unittest.TestCase):
             follow_redirects=True,
         )
 
+    def test_health_endpoint(self):
+        resp = self.client.get('/health')
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.get_json(), {'status': 'ok'})
+
     def test_static_css_served(self):
         resp = self.client.get('/static/css/style.css')
         try:

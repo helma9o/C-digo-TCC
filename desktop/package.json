@@ -1,0 +1,49 @@
+{
+  "name": "digisus-mirador-desktop",
+  "productName": "DIGISUS Mirador",
+  "version": "1.0.0",
+  "description": "Versão Desktop (Electron) do DIGISUS Mirador - Auditoria e Gestão SUS",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-builder --win"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "br.gov.ma.mirador.digisus",
+    "productName": "DIGISUS Mirador",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "splash.html",
+      "assets/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "../app",
+        "to": "backend/app"
+      },
+      {
+        "from": "../criar_banco.py",
+        "to": "backend/criar_banco.py"
+      },
+      {
+        "from": "../requirements.txt",
+        "to": "backend/requirements.txt"
+      }
+    ],
+    "win": {
+      "icon": "assets/icon.png",
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    }
+  }
+}

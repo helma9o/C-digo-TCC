@@ -1,7 +1,7 @@
 import logging
 import sqlite3
 
-from flask import Blueprint, flash, redirect, render_template, request, session, url_for
+from flask import Blueprint, flash, jsonify, redirect, render_template, request, session, url_for
 
 from app.constants import ROLE_ADMIN_GERAL, ROLE_UBS_ADMIN
 from app.db import get_db, resolver_ubs_valida
@@ -15,6 +15,11 @@ from app.security import (
 
 bp = Blueprint('auth', __name__)
 logger = logging.getLogger(__name__)
+
+
+@bp.route('/health')
+def health_check():
+    return jsonify({'status': 'ok'}), 200
 
 
 @bp.route('/')

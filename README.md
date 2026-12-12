@@ -73,6 +73,29 @@ docker compose up --build
 
 A aplicação ficará disponível em `http://localhost:8000` via Nginx + Gunicorn.
 
+## Versão Desktop (Electron)
+
+A pasta `desktop/` contém o aplicativo desktop em **Electron** para Windows, que inicia automaticamente o servidor Flask local, carrega o banco SQLite e abre a interface em uma janela nativa:
+
+```powershell
+cd desktop
+npm install
+npm start
+```
+
+Ou execute diretamente o atalho PowerShell:
+
+```powershell
+.\desktop\start-desktop.ps1
+```
+
+Para gerar o instalador Windows (`.exe` / versão portátil) em `desktop/dist/`:
+
+```powershell
+cd desktop
+npm run build:win
+```
+
 ## Testes Automatizados
 
 ```powershell
