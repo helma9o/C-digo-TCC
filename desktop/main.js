@@ -16,16 +16,16 @@ let isQuitting = false;
 const gotTheLock = app.requestSingleInstanceLock();
 if (!gotTheLock) {
     app.quit();
-}
-
-app.on('second-instance', () => {
-    if (mainWindow) {
-        if (mainWindow.isMinimized()) {
-            mainWindow.restore();
+} else {
+    app.on('second-instance', () => {
+        if (mainWindow) {
+            if (mainWindow.isMinimized()) {
+                mainWindow.restore();
+            }
+            mainWindow.focus();
         }
-        mainWindow.focus();
-    }
-});
+    });
+}
 
 function getProjectRoot() {
     if (app.isPackaged) {
@@ -359,44 +359,46 @@ function createMainWindow(port) {
     mainWindow.loadURL(`${allowedOrigin}/login`);
 }
 
-app.whenReady().then(async () => {
-    createSplashWindow();
-    try {
-        backendPort = await getFreePort();
-        startBackend(backendPort);
-        const ready = await waitForBackend(backendPort);
-        if (!ready) {
+if (gotTheLock) {
+    app.whenReady().then(async () => {
+        createSplashWindow();
+        try {
+            backendPort = await getFreePort();
+            startBackend(backendPort);
+            const ready = await waitForBackend(backendPort);
+            if (!ready) {
+                if (splashWindow && !splashWindow.isDestroyed()) {
+                    splashWindow.close();
+                }
+                dialog.showErrorBox(
+                    'Erro ao Iniciar o DIGISUS Mirador',
+                    `Não foi possível iniciar o servidor local Flask na porta ${backendPort}.\n\nDetalhes:\n${backendStderr || 'Tempo limite esgotado.'}`,
+                );
+                stopBackend();
+                app.quit();
+                return;
+            }
+            createMainWindow(backendPort);
+        } catch (err) {
             if (splashWindow && !splashWindow.isDestroyed()) {
                 splashWindow.close();
             }
-            dialog.showErrorBox(
-                'Erro ao Iniciar o DIGISUS Mirador',
-                `Não foi possível iniciar o servidor local Flask na porta ${backendPort}.\n\nDetalhes:\n${backendStderr || 'Tempo limite esgotado.'}`,
-            );
+            dialog.showErrorBox('Erro ao Iniciar', String(err));
             stopBackend();
             app.quit();
-            return;
         }
-        createMainWindow(backendPort);
-    } catch (err) {
-        if (splashWindow && !splashWindow.isDestroyed()) {
-            splashWindow.close();
-        }
-        dialog.showErrorBox('Erro ao Iniciar', String(err));
+    });
+
+    app.on('before-quit', () => {
+        isQuitting = true;
         stopBackend();
-        app.quit();
-    }
-});
+    });
 
-app.on('before-quit', () => {
-    isQuitting = true;
-    stopBackend();
-});
-
-app.on('window-all-closed', () => {
-    isQuitting = true;
-    stopBackend();
-    if (process.platform !== 'darwin') {
-        app.quit();
-    }
-});
+    app.on('window-all-closed', () => {
+        isQuitting = true;
+        stopBackend();
+        if (process.platform !== 'darwin') {
+            app.quit();
+        }
+    });
+}
