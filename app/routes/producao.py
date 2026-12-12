@@ -7,8 +7,8 @@ import sqlite3
 
 from flask import Blueprint, Response, flash, redirect, render_template, request, session, url_for
 
-from app.constants import ROLE_UBS_ADMIN, UBS_OPCOES, normalizar_ubs
-from app.db import get_db, table_exists
+from app.constants import ROLE_UBS_ADMIN, UBS_OPCOES
+from app.db import get_db, listar_nomes_ubs, resolver_ubs_valida, table_exists
 from app.security import login_required, ubs_admin_required
 from app.validators import normalize_digits
 
@@ -51,11 +51,12 @@ def _load_pacientes_options(conn: sqlite3.Connection, ubs: str) -> list:
 @login_required
 def listar_producao():
     q = (request.args.get('q') or '').strip()
+    conn = get_db()
     if session.get('user_role') == ROLE_UBS_ADMIN:
         ubs_filter = session.get('user_ubs') or ''
     else:
         ubs_raw = (request.args.get('ubs') or '').strip()
-        ubs_filter = normalizar_ubs(ubs_raw) or ''
+        ubs_filter = resolver_ubs_valida(conn, ubs_raw, apenas_ativas=False) or ''
 
     data_inicio = (request.args.get('data_inicio') or '').strip()
     data_fim = (request.args.get('data_fim') or '').strip()
@@ -65,9 +66,10 @@ def listar_producao():
     registros = []
     total_registros = 0
     total_pages = 1
+    ubs_lista = list(UBS_OPCOES)
 
     try:
-        conn = get_db()
+        ubs_lista = listar_nomes_ubs(conn, apenas_ativas=False)
         if table_exists(conn.cursor(), 'producao'):
             where_clauses = []
             params: list = []
@@ -143,7 +145,7 @@ def listar_producao():
         page=page,
         per_page=per_page,
         total_pages=total_pages,
-        ubs_opcoes=UBS_OPCOES,
+        ubs_opcoes=ubs_lista,
         filtros={
             'q': q,
             'ubs': ubs_filter,
@@ -397,7 +399,7 @@ def producao_importar_post():
 
         ubs_raw = _cell(row, 'ubs')
         if ubs_raw:
-            ubs_csv = normalizar_ubs(ubs_raw)
+            ubs_csv = resolver_ubs_valida(conn, ubs_raw, apenas_ativas=False)
             if ubs_csv is None:
                 erros.append({'linha': line_number, 'motivo': f'UBS não reconhecida ({ubs_raw}).'})
                 continue

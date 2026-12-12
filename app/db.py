@@ -3,6 +3,8 @@ import sqlite3
 
 from flask import current_app, g
 
+from app.constants import UBS_OPCOES, normalizar_ubs
+
 
 def get_db() -> sqlite3.Connection:
     """Retorna a conexão SQLite da requisição atual com foreign keys ativadas."""
@@ -30,6 +32,47 @@ def table_exists(cursor: sqlite3.Cursor, name: str) -> bool:
         return False
 
 
+def listar_ubs(conn: sqlite3.Connection, apenas_ativas: bool = True) -> list:
+    """Lista as UBS cadastradas no banco ordenadas por nome."""
+    cursor = conn.cursor()
+    if not table_exists(cursor, 'ubs'):
+        return []
+    where_sql = 'WHERE ativo = 1' if apenas_ativas else ''
+    return cursor.execute(
+        f'SELECT id, nome, endereco, ativo, data_criacao FROM ubs {where_sql} ORDER BY nome'
+    ).fetchall()
+
+
+def listar_nomes_ubs(conn: sqlite3.Connection, apenas_ativas: bool = True) -> list[str]:
+    """Retorna os nomes das UBS cadastradas, com fallback seguro para as unidades padrão."""
+    cursor = conn.cursor()
+    if not table_exists(cursor, 'ubs'):
+        return list(UBS_OPCOES)
+    rows = listar_ubs(conn, apenas_ativas=apenas_ativas)
+    return [row['nome'] for row in rows]
+
+
+def resolver_ubs_valida(
+    conn: sqlite3.Connection,
+    raw: str | None,
+    apenas_ativas: bool = False,
+) -> str | None:
+    """Resolve um nome de UBS contra a tabela `ubs` (case/espaços normalizados)."""
+    if not raw:
+        return None
+    chave = ' '.join(raw.split()).upper()
+    if not chave:
+        return None
+
+    cursor = conn.cursor()
+    if not table_exists(cursor, 'ubs'):
+        return normalizar_ubs(chave)
+
+    where_sql = 'WHERE UPPER(nome) = ?' + (' AND ativo = 1' if apenas_ativas else '')
+    row = cursor.execute(f'SELECT nome FROM ubs {where_sql} LIMIT 1', (chave,)).fetchone()
+    return row['nome'] if row else None
+
+
 def init_db(db_path: Path | str) -> Path:
     """Cria ou atualiza o schema SQLite com tabelas, colunas de workspace e índices."""
     db_path = Path(db_path)
@@ -38,6 +81,16 @@ def init_db(db_path: Path | str) -> Path:
     try:
         cursor = conn.cursor()
         cursor.execute('PRAGMA foreign_keys = ON')
+
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS ubs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nome TEXT UNIQUE NOT NULL,
+                endereco TEXT NOT NULL DEFAULT '',
+                ativo INTEGER NOT NULL DEFAULT 1,
+                data_criacao TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        ''')
 
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS usuarios (
@@ -79,6 +132,13 @@ def init_db(db_path: Path | str) -> Path:
                 FOREIGN KEY(paciente_id) REFERENCES pacientes(id)
             )
         ''')
+
+        # Semeia as 5 UBSs iniciais de Mirador sem sobrescrever edições existentes
+        for ubs_nome in UBS_OPCOES:
+            cursor.execute(
+                'INSERT OR IGNORE INTO ubs (nome, endereco, ativo) VALUES (?, ?, 1)',
+                (ubs_nome, ''),
+            )
 
         # Migrações idempotentes para bancos existentes
         cursor.execute('PRAGMA table_info(usuarios)')

@@ -20,6 +20,7 @@
                     <a href="{{ url_for('producao.producao_novo') }}" class="nav-link">Novo Registro</a>
                     <a href="{{ url_for('producao.producao_importar') }}" class="nav-link">Importar CSV</a>
                 {% elif is_admin_geral %}
+                    <a href="{{ url_for('ubs.listar_ubs_view') }}" class="nav-link">UBS</a>
                     <a href="{{ url_for('usuarios.listar_usuarios') }}" class="nav-link">Usuários</a>
                 {% endif %}
             </nav>

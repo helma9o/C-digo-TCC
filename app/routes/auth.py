@@ -3,8 +3,8 @@ import sqlite3
 
 from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 
-from app.constants import ROLE_ADMIN_GERAL, ROLE_UBS_ADMIN, normalizar_ubs
-from app.db import get_db
+from app.constants import ROLE_ADMIN_GERAL, ROLE_UBS_ADMIN
+from app.db import get_db, resolver_ubs_valida
 from app.security import (
     admin_or_bootstrap_required,
     generate_csrf_token,
@@ -59,9 +59,12 @@ def login_post():
             role = usuario['role'] or (ROLE_ADMIN_GERAL if usuario['is_admin'] else ROLE_UBS_ADMIN)
             user_ubs = ''
             if role == ROLE_UBS_ADMIN:
-                user_ubs = normalizar_ubs(usuario['ubs']) or ''
+                user_ubs = resolver_ubs_valida(conn, usuario['ubs'], apenas_ativas=True) or ''
                 if not user_ubs:
-                    flash('Usuário sem UBS vinculada. Contate o Administrador Geral.', 'error')
+                    if resolver_ubs_valida(conn, usuario['ubs'], apenas_ativas=False):
+                        flash('A UBS vinculada à sua conta está inativa. Contate o Administrador Geral.', 'error')
+                    else:
+                        flash('Usuário sem UBS vinculada. Contate o Administrador Geral.', 'error')
                     return render_template('login.html', form_data={'username': username})
 
             session.clear()

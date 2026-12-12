@@ -8,17 +8,15 @@ from app.constants import (
     ROLE_ADMIN_GERAL,
     ROLE_LABELS,
     ROLE_UBS_ADMIN,
-    UBS_OPCOES,
-    normalizar_ubs,
 )
-from app.db import get_db
+from app.db import get_db, listar_nomes_ubs, resolver_ubs_valida
 from app.security import admin_geral_required, hash_password
 
 bp = Blueprint('usuarios', __name__)
 logger = logging.getLogger(__name__)
 
 
-def _validate_user_form(form, is_edit: bool = False) -> tuple[dict | None, dict, str | None]:
+def _validate_user_form(conn: sqlite3.Connection, form, is_edit: bool = False) -> tuple[dict | None, dict, str | None]:
     nome = (form.get('nome') or '').strip()
     email = (form.get('email') or '').strip().lower()
     role = (form.get('role') or ROLE_UBS_ADMIN).strip()
@@ -46,9 +44,9 @@ def _validate_user_form(form, is_edit: bool = False) -> tuple[dict | None, dict,
 
     ubs = ''
     if role == ROLE_UBS_ADMIN:
-        ubs = normalizar_ubs(ubs_raw) or ''
+        ubs = resolver_ubs_valida(conn, ubs_raw, apenas_ativas=True) or ''
         if not ubs:
-            return None, form_data, 'Selecione uma UBS para o operador/administrador de UBS.'
+            return None, form_data, 'Selecione uma UBS ativa para o operador/administrador de UBS.'
 
     if not is_edit or senha or confirmar_senha:
         if not senha or not confirmar_senha:
@@ -73,9 +71,10 @@ def _validate_user_form(form, is_edit: bool = False) -> tuple[dict | None, dict,
 @bp.route('/usuarios')
 @admin_geral_required
 def listar_usuarios():
+    conn = get_db()
     q = (request.args.get('q') or '').strip()
     role_filter = (request.args.get('role') or '').strip()
-    ubs_filter = normalizar_ubs(request.args.get('ubs')) or ''
+    ubs_filter = resolver_ubs_valida(conn, request.args.get('ubs'), apenas_ativas=False) or ''
 
     where_clauses = []
     params: list = []
@@ -94,8 +93,9 @@ def listar_usuarios():
     where_sql = ('WHERE ' + ' AND '.join(where_clauses)) if where_clauses else ''
 
     usuarios = []
+    ubs_lista = []
     try:
-        conn = get_db()
+        ubs_lista = listar_nomes_ubs(conn, apenas_ativas=False)
         usuarios = conn.execute(
             f'''
             SELECT id, nome, email, role, ubs, ativo, data_criacao
@@ -113,7 +113,7 @@ def listar_usuarios():
         'usuarios.html',
         usuarios=usuarios,
         role_labels=ROLE_LABELS,
-        ubs_opcoes=UBS_OPCOES,
+        ubs_opcoes=ubs_lista,
         filtros={
             'q': q,
             'role': role_filter,
@@ -129,27 +129,28 @@ def usuario_novo():
         'usuario_form.html',
         form_data={'role': ROLE_UBS_ADMIN, 'ativo': 1},
         modo_edicao=False,
-        ubs_opcoes=UBS_OPCOES,
+        ubs_opcoes=listar_nomes_ubs(get_db(), apenas_ativas=True),
     )
 
 
 @bp.route('/usuarios/novo', methods=['POST'])
 @admin_geral_required
 def usuario_novo_post():
-    cleaned, form_data, error = _validate_user_form(request.form, is_edit=False)
+    conn = get_db()
+    ubs_ativas = listar_nomes_ubs(conn, apenas_ativas=True)
+    cleaned, form_data, error = _validate_user_form(conn, request.form, is_edit=False)
     if error:
         flash(error, 'error')
-        return render_template('usuario_form.html', form_data=form_data, modo_edicao=False, ubs_opcoes=UBS_OPCOES)
+        return render_template('usuario_form.html', form_data=form_data, modo_edicao=False, ubs_opcoes=ubs_ativas)
 
     try:
-        conn = get_db()
         existente = conn.execute(
             'SELECT id FROM usuarios WHERE LOWER(email) = LOWER(?)',
             (cleaned['email'],),
         ).fetchone()
         if existente:
             flash('Este email já está cadastrado.', 'error')
-            return render_template('usuario_form.html', form_data=form_data, modo_edicao=False, ubs_opcoes=UBS_OPCOES)
+            return render_template('usuario_form.html', form_data=form_data, modo_edicao=False, ubs_opcoes=ubs_ativas)
 
         conn.execute(
             '''
@@ -172,7 +173,7 @@ def usuario_novo_post():
     except sqlite3.Error:
         logger.exception('Erro ao cadastrar usuário.')
         flash('Erro interno ao cadastrar usuário.', 'error')
-        return render_template('usuario_form.html', form_data=form_data, modo_edicao=False, ubs_opcoes=UBS_OPCOES)
+        return render_template('usuario_form.html', form_data=form_data, modo_edicao=False, ubs_opcoes=ubs_ativas)
 
 
 @bp.route('/usuarios/<int:usuario_id>/editar', methods=['GET'])
@@ -180,6 +181,7 @@ def usuario_novo_post():
 def usuario_editar(usuario_id: int):
     try:
         conn = get_db()
+        ubs_ativas = listar_nomes_ubs(conn, apenas_ativas=True)
         usuario = conn.execute(
             'SELECT id, nome, email, role, ubs, ativo FROM usuarios WHERE id = ?',
             (usuario_id,),
@@ -205,14 +207,16 @@ def usuario_editar(usuario_id: int):
         form_data=form_data,
         modo_edicao=True,
         usuario_id=usuario_id,
-        ubs_opcoes=UBS_OPCOES,
+        ubs_opcoes=ubs_ativas,
     )
 
 
 @bp.route('/usuarios/<int:usuario_id>/editar', methods=['POST'])
 @admin_geral_required
 def usuario_editar_post(usuario_id: int):
-    cleaned, form_data, error = _validate_user_form(request.form, is_edit=True)
+    conn = get_db()
+    ubs_ativas = listar_nomes_ubs(conn, apenas_ativas=True)
+    cleaned, form_data, error = _validate_user_form(conn, request.form, is_edit=True)
     if error:
         flash(error, 'error')
         return render_template(
@@ -220,7 +224,7 @@ def usuario_editar_post(usuario_id: int):
             form_data=form_data,
             modo_edicao=True,
             usuario_id=usuario_id,
-            ubs_opcoes=UBS_OPCOES,
+            ubs_opcoes=ubs_ativas,
         )
 
     if usuario_id == session.get('user_id') and cleaned['role'] != ROLE_ADMIN_GERAL:
@@ -230,7 +234,7 @@ def usuario_editar_post(usuario_id: int):
             form_data=form_data,
             modo_edicao=True,
             usuario_id=usuario_id,
-            ubs_opcoes=UBS_OPCOES,
+            ubs_opcoes=ubs_ativas,
         )
 
     if usuario_id == session.get('user_id') and not cleaned['ativo']:
@@ -240,11 +244,10 @@ def usuario_editar_post(usuario_id: int):
             form_data=form_data,
             modo_edicao=True,
             usuario_id=usuario_id,
-            ubs_opcoes=UBS_OPCOES,
+            ubs_opcoes=ubs_ativas,
         )
 
     try:
-        conn = get_db()
         atual = conn.execute('SELECT id FROM usuarios WHERE id = ?', (usuario_id,)).fetchone()
         if not atual:
             flash('Usuário não encontrado.', 'error')
@@ -261,7 +264,7 @@ def usuario_editar_post(usuario_id: int):
                 form_data=form_data,
                 modo_edicao=True,
                 usuario_id=usuario_id,
-                ubs_opcoes=UBS_OPCOES,
+                ubs_opcoes=ubs_ativas,
             )
 
         if cleaned['senha']:
@@ -310,7 +313,7 @@ def usuario_editar_post(usuario_id: int):
             form_data=form_data,
             modo_edicao=True,
             usuario_id=usuario_id,
-            ubs_opcoes=UBS_OPCOES,
+            ubs_opcoes=ubs_ativas,
         )
 
 

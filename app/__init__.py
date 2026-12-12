@@ -1,11 +1,12 @@
 import logging
+import sqlite3
 
 from flask import Flask, session
 
 from app import db
 from app.config import build_config
 from app.constants import ROLE_ADMIN_GERAL, ROLE_LABELS, ROLE_UBS_ADMIN, UBS_OPCOES
-from app.routes import auth, pacientes, painel, producao, usuarios
+from app.routes import auth, pacientes, painel, producao, ubs, usuarios
 from app.security import generate_csrf_token, has_admin_user, protect_csrf
 from app.validators import formatar_cartao_sus, formatar_cpf, validar_cartao_sus, validar_cpf
 
@@ -23,6 +24,10 @@ def create_app(test_config: dict | None = None) -> Flask:
     @app.context_processor
     def inject_user_context() -> dict:
         role = session.get('user_role', '')
+        try:
+            opcoes = db.listar_nomes_ubs(db.get_db(), apenas_ativas=True)
+        except sqlite3.Error:
+            opcoes = list(UBS_OPCOES)
         return {
             'logged_user': session.get('user_name'),
             'user_role': role,
@@ -32,7 +37,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             'is_ubs_admin': role == ROLE_UBS_ADMIN,
             'role_label': ROLE_LABELS.get(role, ''),
             'admin_exists': has_admin_user(),
-            'ubs_opcoes': UBS_OPCOES,
+            'ubs_opcoes': opcoes,
         }
 
     app.jinja_env.globals.update(
@@ -48,5 +53,6 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.register_blueprint(pacientes.bp)
     app.register_blueprint(producao.bp)
     app.register_blueprint(usuarios.bp)
+    app.register_blueprint(ubs.bp)
 
     return app

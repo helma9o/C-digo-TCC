@@ -7,8 +7,8 @@ import sqlite3
 from flask import Blueprint, Response, flash, jsonify, render_template, request, session
 
 from app.audit import coletar_auditoria, sanitize_csv_cell
-from app.constants import ROLE_ADMIN_GERAL, ROLE_UBS_ADMIN, normalizar_ubs
-from app.db import get_db, table_exists
+from app.constants import ROLE_ADMIN_GERAL, ROLE_UBS_ADMIN
+from app.db import get_db, resolver_ubs_valida, table_exists
 from app.security import login_required
 from app.validators import normalize_digits
 
@@ -32,7 +32,7 @@ def _resolve_ubs_scope() -> str | None:
     """Define o escopo de UBS: operadores ficam presos à própria UBS; Admin Geral pode filtrar."""
     if session.get('user_role') == ROLE_UBS_ADMIN:
         return session.get('user_ubs') or None
-    return normalizar_ubs(request.args.get('ubs'))
+    return resolver_ubs_valida(get_db(), request.args.get('ubs'), apenas_ativas=False)
 
 
 def _filtrar_pacientes(pacientes: list[dict], q: str, status_filter: str, validacao_filter: str) -> list[dict]:

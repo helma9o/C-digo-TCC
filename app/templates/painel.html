@@ -19,6 +19,7 @@
                 <a href="{{ url_for('painel.exportar_inconsistencias', ubs=active_ubs if is_admin_geral and active_ubs else None) }}"
                    class="nav-link nav-link-export">Exportar Inconsistências (CSV)</a>
                 {% if is_admin_geral %}
+                    <a href="{{ url_for('ubs.listar_ubs_view') }}" class="nav-link">UBS</a>
                     <a href="{{ url_for('usuarios.listar_usuarios') }}" class="nav-link">Usuários</a>
                     <a href="{{ url_for('auth.cadastro') }}" class="nav-link">Novo Administrador</a>
                 {% endif %}
@@ -72,7 +73,8 @@
                 {% if is_ubs_admin %}
                     <a href="{{ url_for('pacientes.paciente_novo') }}" class="btn btn-success btn-sm">+ Cadastrar novo paciente</a>
                 {% elif is_admin_geral %}
-                    <a href="{{ url_for('usuarios.listar_usuarios') }}" class="btn btn-success btn-sm">Gerenciar Usuários</a>
+                    <a href="{{ url_for('ubs.ubs_novo') }}" class="btn btn-success btn-sm">+ Nova UBS</a>
+                    <a href="{{ url_for('usuarios.listar_usuarios') }}" class="btn btn-secondary btn-sm">Gerenciar Usuários</a>
                 {% endif %}
             </div>
         </div>
@@ -109,6 +111,9 @@
                             <a href="{{ url_for('painel.painel', ubs=item.ubs) }}"
                                class="ubs-tile {% if active_ubs == item.ubs %}is-selected{% endif %}">
                                 <span class="ubs-tile-name">{{ item.ubs }}</span>
+                                {% if item.endereco %}
+                                    <span class="ubs-tile-meta" style="font-size:11.5px; color:var(--text-muted);">{{ item.endereco }}</span>
+                                {% endif %}
                                 <span class="ubs-tile-meta">
                                     {{ item.total_pacientes }} pac. • {{ item.total_producao }} prod.
                                     {% if item.inconsistencias_producao or item.invalidos_pacientes %}

@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+
+{% block title %}{{ 'Editar UBS' if modo_edicao else 'Cadastrar Nova UBS' }} - DIGISUS Mirador{% endblock %}
+{% block body_class %}form-page{% endblock %}
+
+{% block content %}
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a href="{{ url_for('painel.painel') }}" class="topbar-brand">
+                <img src="{{ url_for('static', filename='img/logo-digisus.svg') }}" alt="DIGISUS Mirador" />
+                <div class="topbar-brand-text">
+                    <span class="topbar-brand-title">DIGISUS MIRADOR</span>
+                    <span class="topbar-brand-sub">AUDITORIA E GESTÃO SUS</span>
+                </div>
+            </a>
+
+            <nav class="nav-links">
+                <a href="{{ url_for('painel.painel') }}" class="nav-link">Painel</a>
+                <a href="{{ url_for('producao.listar_producao') }}" class="nav-link">Produção</a>
+                <a href="{{ url_for('ubs.listar_ubs_view') }}" class="nav-link is-active">UBS</a>
+                <a href="{{ url_for('usuarios.listar_usuarios') }}" class="nav-link">Usuários</a>
+            </nav>
+
+            <div class="topbar-user-area">
+                <span class="workspace-pill workspace-pill--geral">Administração Geral</span>
+                {% if logged_user %}
+                    <span class="user-chip">
+                        Usuário logado: <strong>{{ logged_user }}</strong>
+                    </span>
+                {% endif %}
+            </div>
+        </div>
+    </header>
+
+    <div class="form-page-wrap">
+        <div class="form-card">
+            <h2>{{ 'Editar UBS' if modo_edicao else 'Cadastrar Nova UBS' }}</h2>
+            <p class="form-subtitle">Informe o nome oficial e o endereço da Unidade Básica de Saúde.</p>
+
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    <div class="flash-container">
+                        {% for category, message in messages %}
+                            <div class="alert alert-{{ category if category in ['success', 'error', 'warning', 'info'] else 'error' }}">
+                                {{ message }}
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            {% endwith %}
+
+            {% set ativo_atual = form_data.get('ativo', 1) if form_data else 1 %}
+            {% set action_url = url_for('ubs.ubs_editar_post', ubs_id=ubs_id) if modo_edicao else url_for('ubs.ubs_novo_post') %}
+
+            <form method="POST" action="{{ action_url }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                <div class="form-group">
+                    <label for="nome">Nome da UBS</label>
+                    <input type="text" id="nome" name="nome" required
+                           value="{{ form_data.get('nome', '') if form_data else '' }}"
+                           placeholder="Ex.: UBS CENTRO">
+                </div>
+
+                <div class="form-group">
+                    <label for="endereco">Endereço completo</label>
+                    <input type="text" id="endereco" name="endereco" required
+                           value="{{ form_data.get('endereco', '') if form_data else '' }}"
+                           placeholder="Rua, número, bairro - Mirador/MA">
+                </div>
+
+                {% if modo_edicao %}
+                    <div class="form-group">
+                        <label for="ativo">Status da Unidade</label>
+                        <select id="ativo" name="ativo">
+                            <option value="1" {% if ativo_atual %}selected{% endif %}>Ativa</option>
+                            <option value="0" {% if not ativo_atual %}selected{% endif %}>Inativa</option>
+                        </select>
+                    </div>
+                {% endif %}
+
+                <button type="submit" class="btn btn-success">
+                    {{ 'Atualizar UBS' if modo_edicao else 'Cadastrar UBS' }}
+                </button>
+            </form>
+
+            <a href="{{ url_for('ubs.listar_ubs_view') }}" class="back-link">← Voltar para UBS</a>
+        </div>
+    </div>
+{% endblock %}

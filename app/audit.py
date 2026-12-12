@@ -16,13 +16,25 @@ def sanitize_csv_cell(value: object) -> str:
 
 
 def _collect_resumo_ubs(conn: sqlite3.Connection) -> list[dict]:
-    """Calcula resumo de pacientes, produções e inconsistências para cada UBS."""
+    """Calcula resumo de pacientes, produções e inconsistências para cada UBS cadastrada."""
     cursor = conn.cursor()
     has_pacientes = table_exists(cursor, 'pacientes')
     has_producao = table_exists(cursor, 'producao')
 
+    if table_exists(cursor, 'ubs'):
+        ubs_rows = cursor.execute(
+            'SELECT nome, endereco, ativo FROM ubs ORDER BY nome'
+        ).fetchall()
+        unidades = [
+            {'nome': r['nome'], 'endereco': r['endereco'] or '', 'ativo': bool(r['ativo'])}
+            for r in ubs_rows
+        ]
+    else:
+        unidades = [{'nome': nome, 'endereco': '', 'ativo': True} for nome in UBS_OPCOES]
+
     resumo = []
-    for ubs in UBS_OPCOES:
+    for unidade in unidades:
+        ubs = unidade['nome']
         tot_pac = 0
         inv_pac = 0
         tot_prod = 0
@@ -75,6 +87,8 @@ def _collect_resumo_ubs(conn: sqlite3.Connection) -> list[dict]:
 
         resumo.append({
             'ubs': ubs,
+            'endereco': unidade['endereco'],
+            'ativo': unidade['ativo'],
             'total_pacientes': tot_pac,
             'invalidos_pacientes': inv_pac,
             'total_producao': tot_prod,

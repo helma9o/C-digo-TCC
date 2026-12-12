@@ -266,6 +266,151 @@ class TestWorkspacesRBAC(unittest.TestCase):
         with closing(sqlite3.connect(self.db_file)) as conn:
             self.assertEqual(conn.execute('SELECT COUNT(*) FROM producao').fetchone()[0], 2)
 
+    def test_admin_geral_cadastra_edita_renomeia_e_exclui_ubs(self):
+        self._login('geral@mirador.gov.br')
+
+        # Cria nova UBS com nome e endereço
+        csrf = extract_csrf(self.client.get('/ubs/novo').get_data(as_text=True))
+        resp = self.client.post(
+            '/ubs/novo',
+            data={
+                'csrf_token': csrf,
+                'nome': 'UBS Novo Horizonte',
+                'endereco': 'Rua das Flores, 120 - Centro',
+            },
+            follow_redirects=True,
+        )
+        body = resp.get_data(as_text=True)
+        self.assertIn('UBS &#34;UBS NOVO HORIZONTE&#34; cadastrada com sucesso.', body)
+        self.assertIn('Rua das Flores, 120 - Centro', body)
+
+        # Rejeita duplicidade de nome da UBS
+        csrf = extract_csrf(self.client.get('/ubs/novo').get_data(as_text=True))
+        resp_dup = self.client.post(
+            '/ubs/novo',
+            data={
+                'csrf_token': csrf,
+                'nome': '  ubs   novo horizonte ',
+                'endereco': 'Outro Endereço, 50',
+            },
+        )
+        self.assertIn('Já existe uma UBS cadastrada', resp_dup.get_data(as_text=True))
+
+        # Nova UBS aparece no seletor de workspaces do painel
+        painel_body = self.client.get('/painel').get_data(as_text=True)
+        self.assertIn('UBS NOVO HORIZONTE', painel_body)
+        self.assertIn('Rua das Flores, 120 - Centro', painel_body)
+
+        # Cria operador vinculado à nova UBS
+        csrf = extract_csrf(self.client.get('/usuarios/novo').get_data(as_text=True))
+        self.client.post(
+            '/usuarios/novo',
+            data={
+                'csrf_token': csrf,
+                'nome': 'Operador Horizonte',
+                'email': 'horizonte@mirador.gov.br',
+                'role': 'ubs_admin',
+                'ubs': 'UBS NOVO HORIZONTE',
+                'ativo': '1',
+                'senha': 'SenhaForte123!',
+                'confirmar_senha': 'SenhaForte123!',
+            },
+        )
+        self._logout()
+
+        # Operador faz login e lança paciente + produção na nova UBS
+        self._login('horizonte@mirador.gov.br')
+        cpf_p = gerar_cpf('321654987')
+        cns_p = gerar_cns_definitivo('10000000303')
+        csrf = extract_csrf(self.client.get('/paciente/novo').get_data(as_text=True))
+        self.client.post(
+            '/paciente/novo',
+            data={
+                'csrf_token': csrf,
+                'nome': 'Paciente Horizonte',
+                'cpf': cpf_p,
+                'cartao_sus': cns_p,
+                'status': 'Ativo',
+            },
+        )
+        with closing(sqlite3.connect(self.db_file)) as conn:
+            pac_id = conn.execute("SELECT id FROM pacientes WHERE nome = 'Paciente Horizonte'").fetchone()[0]
+            ubs_id = conn.execute("SELECT id FROM ubs WHERE nome = 'UBS NOVO HORIZONTE'").fetchone()[0]
+
+        csrf = extract_csrf(self.client.get('/producao/novo').get_data(as_text=True))
+        self.client.post(
+            '/producao/novo',
+            data={
+                'csrf_token': csrf,
+                'paciente_id': str(pac_id),
+                'data_atendimento': '2026-12-12',
+                'servico': 'Consulta Inicial',
+                'quantidade': '1',
+            },
+        )
+
+        # Operador de UBS NÃO pode acessar /ubs nem /ubs/novo
+        for route in ('/ubs', '/ubs/novo'):
+            resp_forb = self.client.get(route)
+            self.assertEqual(resp_forb.status_code, 302)
+            self.assertIn('/painel', resp_forb.headers['Location'])
+
+        self._logout()
+
+        # Admin Geral edita e renomeia a UBS -> cascateia para usuarios, pacientes e producao
+        self._login('geral@mirador.gov.br')
+        csrf = extract_csrf(self.client.get(f'/ubs/{ubs_id}/editar').get_data(as_text=True))
+        resp_edit = self.client.post(
+            f'/ubs/{ubs_id}/editar',
+            data={
+                'csrf_token': csrf,
+                'nome': 'UBS Horizonte Renomeada',
+                'endereco': 'Av. Principal, 500 - Horizonte',
+                'ativo': '1',
+            },
+            follow_redirects=True,
+        )
+        edit_body = resp_edit.get_data(as_text=True)
+        self.assertIn('UBS atualizada com sucesso.', edit_body)
+        self.assertIn('UBS HORIZONTE RENOMEADA', edit_body)
+        self.assertIn('Av. Principal, 500 - Horizonte', edit_body)
+
+        with closing(sqlite3.connect(self.db_file)) as conn:
+            self.assertEqual(
+                conn.execute("SELECT ubs FROM usuarios WHERE email = 'horizonte@mirador.gov.br'").fetchone()[0],
+                'UBS HORIZONTE RENOMEADA',
+            )
+            self.assertEqual(
+                conn.execute("SELECT ubs FROM pacientes WHERE id = ?", (pac_id,)).fetchone()[0],
+                'UBS HORIZONTE RENOMEADA',
+            )
+            self.assertEqual(
+                conn.execute("SELECT ubs FROM producao WHERE paciente_id = ?", (pac_id,)).fetchone()[0],
+                'UBS HORIZONTE RENOMEADA',
+            )
+
+        # Bloqueia exclusão de UBS com vínculos
+        csrf = extract_csrf(edit_body)
+        resp_block = self.client.post(f'/ubs/{ubs_id}/excluir', data={'csrf_token': csrf}, follow_redirects=True)
+        self.assertIn('Não é possível excluir UBS com usuários, pacientes ou produções vinculados', resp_block.get_data(as_text=True))
+
+        # Cria e exclui uma UBS vazia sem vínculos
+        csrf = extract_csrf(self.client.get('/ubs/novo').get_data(as_text=True))
+        self.client.post(
+            '/ubs/novo',
+            data={
+                'csrf_token': csrf,
+                'nome': 'UBS Temporária',
+                'endereco': 'Rua Sem Vínculos, 10',
+            },
+        )
+        with closing(sqlite3.connect(self.db_file)) as conn:
+            temp_id = conn.execute("SELECT id FROM ubs WHERE nome = 'UBS TEMPORÁRIA'").fetchone()[0]
+
+        csrf = extract_csrf(self.client.get('/ubs').get_data(as_text=True))
+        resp_del = self.client.post(f'/ubs/{temp_id}/excluir', data={'csrf_token': csrf}, follow_redirects=True)
+        self.assertIn('excluída com sucesso', resp_del.get_data(as_text=True))
+
 
 if __name__ == '__main__':
     unittest.main()
