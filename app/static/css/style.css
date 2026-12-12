@@ -433,6 +433,103 @@ body.auth-page {
     border-radius: 999px;
 }
 
+.workspace-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: var(--sus-blue-soft);
+    color: var(--sus-blue);
+    border: 1px solid #bfdbfe;
+    white-space: nowrap;
+}
+
+.workspace-pill--geral {
+    background: var(--sus-gold-soft);
+    color: #854d0e;
+    border-color: #fde68a;
+}
+
+.readonly-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px 16px;
+    border-radius: var(--radius-md);
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-left: 5px solid var(--sus-blue);
+    color: #1e3a8a;
+    font-size: 13.5px;
+    margin-bottom: 18px;
+}
+
+.ubs-switcher-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 16px 20px;
+    box-shadow: var(--shadow-sm);
+    margin-bottom: 20px;
+}
+
+.ubs-switcher-title {
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-secondary);
+    margin: 0 0 12px;
+}
+
+.ubs-switcher {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 10px;
+}
+
+.ubs-tile {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 11px 13px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background: var(--surface-muted);
+    text-decoration: none;
+    color: var(--text-primary);
+    transition: all 0.16s ease;
+}
+
+.ubs-tile:hover {
+    border-color: var(--sus-blue);
+    background: #ffffff;
+    box-shadow: var(--shadow-sm);
+}
+
+.ubs-tile.is-selected {
+    border-color: var(--sus-blue);
+    background: var(--sus-blue-soft);
+    box-shadow: 0 0 0 2px rgba(19, 81, 180, 0.14);
+}
+
+.ubs-tile-name {
+    font-family: var(--font-display);
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--sus-navy);
+}
+
+.ubs-tile-meta {
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
 .panel-container {
     max-width: 1280px;
     margin: 0 auto;

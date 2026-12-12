@@ -3,6 +3,7 @@ import sqlite3
 
 from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 
+from app.constants import ROLE_ADMIN_GERAL, ROLE_UBS_ADMIN, normalizar_ubs
 from app.db import get_db
 from app.security import (
     admin_or_bootstrap_required,
@@ -41,16 +42,34 @@ def login_post():
         conn = get_db()
         cursor = conn.cursor()
         cursor.execute(
-            'SELECT id, nome, email, senha, is_admin FROM usuarios WHERE LOWER(email) = LOWER(?)',
+            '''
+            SELECT id, nome, email, senha, is_admin, role, ubs, ativo
+            FROM usuarios
+            WHERE LOWER(email) = LOWER(?)
+            ''',
             (username,),
         )
         usuario = cursor.fetchone()
 
         if usuario and verify_and_upgrade_password(conn, usuario['id'], usuario['senha'], password):
+            if not usuario['ativo']:
+                flash('Sua conta está inativa. Contate o Administrador Geral.', 'error')
+                return render_template('login.html', form_data={'username': username})
+
+            role = usuario['role'] or (ROLE_ADMIN_GERAL if usuario['is_admin'] else ROLE_UBS_ADMIN)
+            user_ubs = ''
+            if role == ROLE_UBS_ADMIN:
+                user_ubs = normalizar_ubs(usuario['ubs']) or ''
+                if not user_ubs:
+                    flash('Usuário sem UBS vinculada. Contate o Administrador Geral.', 'error')
+                    return render_template('login.html', form_data={'username': username})
+
             session.clear()
             session['user_id'] = usuario['id']
             session['user_name'] = usuario['nome']
-            session['is_admin'] = bool(usuario['is_admin'])
+            session['user_role'] = role
+            session['user_ubs'] = user_ubs
+            session['is_admin'] = (role == ROLE_ADMIN_GERAL)
             generate_csrf_token()
             flash(f'Bem-vindo(a), {usuario["nome"]}!', 'success')
             return redirect(url_for('painel.painel'))
@@ -108,15 +127,15 @@ def cadastro_post():
         senha_hash = hash_password(senha)
         cursor.execute(
             '''
-            INSERT INTO usuarios (nome, email, senha, is_admin)
-            VALUES (?, ?, ?, 1)
+            INSERT INTO usuarios (nome, email, senha, is_admin, role, ubs, ativo)
+            VALUES (?, ?, ?, 1, ?, '', 1)
             ''',
-            (nome, email, senha_hash),
+            (nome, email, senha_hash, ROLE_ADMIN_GERAL),
         )
         conn.commit()
 
         if session.get('user_id'):
-            flash('Novo administrador cadastrado com sucesso.', 'success')
+            flash('Novo Administrador Geral cadastrado com sucesso.', 'success')
             return redirect(url_for('painel.painel'))
 
         flash('Administrador cadastrado com sucesso! Faça o login.', 'success')

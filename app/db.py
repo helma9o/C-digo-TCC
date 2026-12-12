@@ -31,7 +31,7 @@ def table_exists(cursor: sqlite3.Cursor, name: str) -> bool:
 
 
 def init_db(db_path: Path | str) -> Path:
-    """Cria ou atualiza o schema SQLite com tabelas e índices necessários."""
+    """Cria ou atualiza o schema SQLite com tabelas, colunas de workspace e índices."""
     db_path = Path(db_path)
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(db_path))
@@ -46,7 +46,10 @@ def init_db(db_path: Path | str) -> Path:
                 email TEXT UNIQUE NOT NULL,
                 senha TEXT NOT NULL DEFAULT '',
                 data_criacao TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                is_admin INTEGER NOT NULL DEFAULT 0
+                is_admin INTEGER NOT NULL DEFAULT 0,
+                role TEXT NOT NULL DEFAULT 'ubs_admin',
+                ubs TEXT NOT NULL DEFAULT '',
+                ativo INTEGER NOT NULL DEFAULT 1
             )
         ''')
 
@@ -58,6 +61,7 @@ def init_db(db_path: Path | str) -> Path:
                 cartao_sus TEXT NOT NULL,
                 data_nascimento TEXT,
                 status TEXT NOT NULL DEFAULT 'Ativo',
+                ubs TEXT NOT NULL DEFAULT '',
                 data_criacao TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         ''')
@@ -76,12 +80,25 @@ def init_db(db_path: Path | str) -> Path:
             )
         ''')
 
+        # Migrações idempotentes para bancos existentes
         cursor.execute('PRAGMA table_info(usuarios)')
-        colunas = [row[1] for row in cursor.fetchall()]
-        if 'senha' not in colunas:
+        colunas_usuarios = [row[1] for row in cursor.fetchall()]
+        if 'senha' not in colunas_usuarios:
             cursor.execute("ALTER TABLE usuarios ADD COLUMN senha TEXT NOT NULL DEFAULT ''")
-        if 'is_admin' not in colunas:
+        if 'is_admin' not in colunas_usuarios:
             cursor.execute('ALTER TABLE usuarios ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0')
+        if 'role' not in colunas_usuarios:
+            cursor.execute("ALTER TABLE usuarios ADD COLUMN role TEXT NOT NULL DEFAULT 'ubs_admin'")
+            cursor.execute("UPDATE usuarios SET role = 'admin_geral' WHERE is_admin = 1")
+        if 'ubs' not in colunas_usuarios:
+            cursor.execute("ALTER TABLE usuarios ADD COLUMN ubs TEXT NOT NULL DEFAULT ''")
+        if 'ativo' not in colunas_usuarios:
+            cursor.execute('ALTER TABLE usuarios ADD COLUMN ativo INTEGER NOT NULL DEFAULT 1')
+
+        cursor.execute('PRAGMA table_info(pacientes)')
+        colunas_pacientes = [row[1] for row in cursor.fetchall()]
+        if 'ubs' not in colunas_pacientes:
+            cursor.execute("ALTER TABLE pacientes ADD COLUMN ubs TEXT NOT NULL DEFAULT ''")
 
         cursor.execute('PRAGMA table_info(producao)')
         colunas_producao = [row[1] for row in cursor.fetchall()]
@@ -90,7 +107,9 @@ def init_db(db_path: Path | str) -> Path:
 
         cursor.execute('CREATE INDEX IF NOT EXISTS idx_pacientes_cpf ON pacientes(cpf)')
         cursor.execute('CREATE INDEX IF NOT EXISTS idx_pacientes_cartao_sus ON pacientes(cartao_sus)')
+        cursor.execute('CREATE INDEX IF NOT EXISTS idx_pacientes_ubs ON pacientes(ubs)')
         cursor.execute('CREATE INDEX IF NOT EXISTS idx_producao_paciente ON producao(paciente_id, data_atendimento)')
+        cursor.execute('CREATE INDEX IF NOT EXISTS idx_producao_ubs ON producao(ubs)')
 
         conn.commit()
     finally:

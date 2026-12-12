@@ -20,9 +20,12 @@
             </nav>
 
             <div class="topbar-user-area">
+                {% if user_ubs %}
+                    <span class="workspace-pill">Workspace: {{ user_ubs }}</span>
+                {% endif %}
                 {% if logged_user %}
                     <span class="user-chip">
-                        Usuário logado: <strong>{{ logged_user }}</strong>{% if is_admin %} (administrador){% endif %}
+                        Usuário logado: <strong>{{ logged_user }}</strong>
                     </span>
                 {% endif %}
             </div>
@@ -32,7 +35,7 @@
     <div class="form-page-wrap">
         <div class="form-card">
             <h2>Importar Produção (CSV)</h2>
-            <p class="form-subtitle">Carregue lotes de produção ambulatorial com verificação automática por paciente e UBS.</p>
+            <p class="form-subtitle">Os registros importados serão vinculados ao workspace <strong>{{ user_ubs }}</strong>.</p>
 
             {% with messages = get_flashed_messages(with_categories=true) %}
                 {% if messages %}
@@ -50,10 +53,7 @@
                 <p style="margin-top:0;"><strong>Formato esperado do CSV:</strong> separador <code>;</code> ou <code>,</code> em UTF-8.</p>
                 <p style="margin-bottom:8px;">
                     Colunas obrigatórias: <code>data_atendimento</code> (AAAA-MM-DD), <code>servico</code> e ao menos uma identificação
-                    (<code>cpf</code>, <code>cartao_sus</code> ou <code>paciente_id</code>). Opcionais: <code>quantidade</code>, <code>ubs</code>, <code>observacao</code>.
-                </p>
-                <p style="margin-bottom:10px; font-size: 13px;">
-                    <strong>UBS aceitas:</strong> {{ ubs_opcoes|join(', ') }}.
+                    (<code>cpf</code>, <code>cartao_sus</code> ou <code>paciente_id</code>). Opcionais: <code>quantidade</code>, <code>ubs</code> (deve corresponder a <strong>{{ user_ubs }}</strong>), <code>observacao</code>.
                 </p>
                 <a href="{{ url_for('producao.modelo_csv') }}" class="btn btn-primary btn-sm">Baixar planilha modelo (modelo_producao.csv)</a>
             </div>

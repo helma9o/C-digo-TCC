@@ -16,16 +16,26 @@
             <nav class="nav-links">
                 <a href="{{ url_for('painel.painel') }}" class="nav-link">Painel</a>
                 <a href="{{ url_for('producao.listar_producao') }}" class="nav-link is-active">Produção</a>
-                {% if is_admin %}
+                {% if is_ubs_admin %}
                     <a href="{{ url_for('producao.producao_novo') }}" class="nav-link">Novo Registro</a>
                     <a href="{{ url_for('producao.producao_importar') }}" class="nav-link">Importar CSV</a>
+                {% elif is_admin_geral %}
+                    <a href="{{ url_for('usuarios.listar_usuarios') }}" class="nav-link">Usuários</a>
                 {% endif %}
             </nav>
 
             <div class="topbar-user-area">
+                {% if is_ubs_admin %}
+                    <span class="workspace-pill">Workspace: {{ user_ubs }}</span>
+                {% elif is_admin_geral %}
+                    <span class="workspace-pill workspace-pill--geral">
+                        {{ 'Workspace: ' + filtros.ubs if filtros.ubs else 'Visão Geral • Todas as UBS' }}
+                    </span>
+                {% endif %}
+
                 {% if logged_user %}
                     <span class="user-chip">
-                        Usuário logado: <strong>{{ logged_user }}</strong>{% if is_admin %} (administrador){% endif %}
+                        Usuário logado: <strong>{{ logged_user }}</strong>{% if is_admin_geral %} (administrador){% elif is_ubs_admin %} ({{ user_ubs }}){% endif %}
                     </span>
                 {% endif %}
                 <form method="POST" action="{{ url_for('auth.logout') }}" style="display:inline; margin:0;">
@@ -39,10 +49,16 @@
     <main class="panel-container">
         <div class="page-hero">
             <div>
-                <h2>Registros de Produção</h2>
+                <h2>
+                    {% if is_ubs_admin %}
+                        Produção — {{ user_ubs }}
+                    {% else %}
+                        Registros de Produção
+                    {% endif %}
+                </h2>
                 <p>Controle gratuito de atendimentos e procedimentos realizados nas Unidades Básicas de Saúde de Mirador.</p>
             </div>
-            {% if is_admin %}
+            {% if is_ubs_admin %}
                 <div class="page-hero-actions">
                     <a href="{{ url_for('producao.producao_novo') }}" class="btn btn-success btn-sm">+ Novo Registro</a>
                     <a href="{{ url_for('producao.producao_importar') }}" class="btn btn-primary btn-sm">Importar CSV</a>
@@ -62,6 +78,14 @@
             {% endif %}
         {% endwith %}
 
+        {% if is_admin_geral %}
+            <div class="readonly-banner">
+                <span>
+                    <strong>Modo Auditoria (Somente Leitura):</strong> o Administrador Geral pode visualizar e filtrar as produções de todas as UBSs, sem permissão de cadastrar, importar ou excluir registros.
+                </span>
+            </div>
+        {% endif %}
+
         <section class="card">
             <div class="card-head">
                 <h3>Atendimentos e Procedimentos</h3>
@@ -72,15 +96,17 @@
                     <label for="q">Buscar por paciente, serviço, UBS ou observação</label>
                     <input type="text" id="q" name="q" value="{{ filtros.q }}" placeholder="Ex.: Consulta, UBS ou Maria">
                 </div>
-                <div class="filter-field" style="max-width: 240px;">
-                    <label for="ubs">UBS</label>
-                    <select id="ubs" name="ubs">
-                        <option value="" {% if not filtros.ubs %}selected{% endif %}>Todas as UBS</option>
-                        {% for u in ubs_opcoes %}
-                            <option value="{{ u }}" {% if filtros.ubs == u %}selected{% endif %}>{{ u }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
+                {% if is_admin_geral %}
+                    <div class="filter-field" style="max-width: 240px;">
+                        <label for="ubs">UBS</label>
+                        <select id="ubs" name="ubs">
+                            <option value="" {% if not filtros.ubs %}selected{% endif %}>Todas as UBS</option>
+                            {% for u in ubs_opcoes %}
+                                <option value="{{ u }}" {% if filtros.ubs == u %}selected{% endif %}>{{ u }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                {% endif %}
                 <div class="filter-field" style="max-width: 170px;">
                     <label for="data_inicio">Data inicial</label>
                     <input type="date" id="data_inicio" name="data_inicio" value="{{ filtros.data_inicio }}">
@@ -111,7 +137,7 @@
                                 <th>Qtd</th>
                                 <th>UBS</th>
                                 <th>Observação</th>
-                                {% if is_admin %}
+                                {% if is_ubs_admin %}
                                     <th>Ações</th>
                                 {% endif %}
                             </tr>
@@ -145,7 +171,7 @@
                                         {% endif %}
                                     </td>
                                     <td>{{ item.observacao or '-' }}</td>
-                                    {% if is_admin %}
+                                    {% if is_ubs_admin %}
                                         <td>
                                             <form method="POST"
                                                   action="{{ url_for('producao.producao_excluir', producao_id=item.id) }}"
@@ -167,11 +193,11 @@
                         <span>Página <strong>{{ page }}</strong> de <strong>{{ total_pages }}</strong></span>
                         <div class="pagination-links">
                             {% if page > 1 %}
-                                <a href="{{ url_for('producao.listar_producao', page=page-1, per_page=per_page, q=filtros.q, ubs=filtros.ubs, data_inicio=filtros.data_inicio, data_fim=filtros.data_fim) }}"
+                                <a href="{{ url_for('producao.listar_producao', page=page-1, per_page=per_page, q=filtros.q, ubs=filtros.ubs if is_admin_geral else None, data_inicio=filtros.data_inicio, data_fim=filtros.data_fim) }}"
                                    class="btn btn-secondary btn-sm">← Anterior</a>
                             {% endif %}
                             {% if page < total_pages %}
-                                <a href="{{ url_for('producao.listar_producao', page=page+1, per_page=per_page, q=filtros.q, ubs=filtros.ubs, data_inicio=filtros.data_inicio, data_fim=filtros.data_fim) }}"
+                                <a href="{{ url_for('producao.listar_producao', page=page+1, per_page=per_page, q=filtros.q, ubs=filtros.ubs if is_admin_geral else None, data_inicio=filtros.data_inicio, data_fim=filtros.data_fim) }}"
                                    class="btn btn-secondary btn-sm">Próxima →</a>
                             {% endif %}
                         </div>

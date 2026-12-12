@@ -4,7 +4,8 @@ from flask import Flask, session
 
 from app import db
 from app.config import build_config
-from app.routes import auth, pacientes, painel, producao
+from app.constants import ROLE_ADMIN_GERAL, ROLE_LABELS, ROLE_UBS_ADMIN, UBS_OPCOES
+from app.routes import auth, pacientes, painel, producao, usuarios
 from app.security import generate_csrf_token, has_admin_user, protect_csrf
 from app.validators import formatar_cartao_sus, formatar_cpf, validar_cartao_sus, validar_cpf
 
@@ -21,10 +22,17 @@ def create_app(test_config: dict | None = None) -> Flask:
 
     @app.context_processor
     def inject_user_context() -> dict:
+        role = session.get('user_role', '')
         return {
             'logged_user': session.get('user_name'),
-            'is_admin': bool(session.get('is_admin', False)),
+            'user_role': role,
+            'user_ubs': session.get('user_ubs', ''),
+            'is_admin': role == ROLE_ADMIN_GERAL,
+            'is_admin_geral': role == ROLE_ADMIN_GERAL,
+            'is_ubs_admin': role == ROLE_UBS_ADMIN,
+            'role_label': ROLE_LABELS.get(role, ''),
             'admin_exists': has_admin_user(),
+            'ubs_opcoes': UBS_OPCOES,
         }
 
     app.jinja_env.globals.update(
@@ -39,5 +47,6 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.register_blueprint(painel.bp)
     app.register_blueprint(pacientes.bp)
     app.register_blueprint(producao.bp)
+    app.register_blueprint(usuarios.bp)
 
     return app

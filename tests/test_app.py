@@ -63,6 +63,25 @@ class TestAppFlows(unittest.TestCase):
             follow_redirects=True,
         )
 
+    def _create_ubs_operator(self, nome='Operador UBS', email='operador@mirador.gov.br', ubs='UBS PASTORA SIQUEIRA', senha='SenhaForte123!'):
+        resp = self.client.get('/usuarios/novo')
+        self.assertEqual(resp.status_code, 200)
+        csrf = extract_csrf(resp.get_data(as_text=True))
+        return self.client.post(
+            '/usuarios/novo',
+            data={
+                'csrf_token': csrf,
+                'nome': nome,
+                'email': email,
+                'role': 'ubs_admin',
+                'ubs': ubs,
+                'ativo': '1',
+                'senha': senha,
+                'confirmar_senha': senha,
+            },
+            follow_redirects=True,
+        )
+
     def test_static_css_served(self):
         resp = self.client.get('/static/css/style.css')
         try:
@@ -72,7 +91,7 @@ class TestAppFlows(unittest.TestCase):
             resp.close()
 
     def test_private_routes_require_login(self):
-        for route in ('/painel', '/contagem_duplicados', '/paciente/novo'):
+        for route in ('/painel', '/contagem_duplicados', '/paciente/novo', '/usuarios'):
             resp = self.client.get(route)
             self.assertEqual(resp.status_code, 302)
             self.assertIn('/login', resp.headers['Location'])
@@ -115,8 +134,9 @@ class TestAppFlows(unittest.TestCase):
         self.assertNotIn('Primeiro acesso? Cadastre o administrador', body)
 
         with closing(sqlite3.connect(self.db_file)) as conn:
-            email, senha = conn.execute('SELECT email, senha FROM usuarios').fetchone()
+            email, senha, role = conn.execute('SELECT email, senha, role FROM usuarios').fetchone()
             self.assertEqual(email, 'admin@mirador.gov.br')
+            self.assertEqual(role, 'admin_geral')
             self.assertNotEqual(senha, 'SenhaForte123!')
             self.assertTrue(senha.startswith(('scrypt:', 'pbkdf2:')))
 
@@ -143,6 +163,12 @@ class TestAppFlows(unittest.TestCase):
             'total_registros_sus_duplicados': 0,
         })
 
+        # Admin Geral cria operador de UBS e faz login como operador para cadastrar pacientes
+        self._create_ubs_operator()
+        csrf = extract_csrf(self.client.get('/painel').get_data(as_text=True))
+        self.client.post('/logout', data={'csrf_token': csrf})
+        self._login(username='operador@mirador.gov.br', password='SenhaForte123!')
+
         # CNS inválido rejeitado preservando dados
         cns_prov = gerar_cns_provisorio('70000000000001')
         cns_def = gerar_cns_definitivo('12345678901')
@@ -161,7 +187,7 @@ class TestAppFlows(unittest.TestCase):
         self.assertIn('Cartão SUS inválido', body)
         self.assertIn('Maria Silva', body)
 
-        # Cadastro válido de paciente
+        # Cadastro válido de paciente vinculado automaticamente à UBS do operador
         csrf = extract_csrf(body)
         resp = self.client.post('/paciente/novo', data={
             'csrf_token': csrf,
@@ -190,7 +216,9 @@ class TestAppFlows(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertIn('Já existe um paciente cadastrado', resp.get_data(as_text=True))
         with closing(sqlite3.connect(self.db_file)) as conn:
-            self.assertEqual(conn.execute('SELECT COUNT(*) FROM pacientes').fetchone()[0], 1)
+            count, ubs = conn.execute('SELECT COUNT(*), MAX(ubs) FROM pacientes').fetchone()
+            self.assertEqual(count, 1)
+            self.assertEqual(ubs, 'UBS PASTORA SIQUEIRA')
 
         # Logout via POST
         resp = self.client.get('/painel')
@@ -208,23 +236,20 @@ class TestAppFlows(unittest.TestCase):
         with closing(sqlite3.connect(self.db_file)) as conn:
             conn.execute('PRAGMA foreign_keys = OFF')
             conn.execute(
-                "INSERT INTO pacientes (id, nome, cpf, cartao_sus, status) VALUES (1, 'João', '52998224725', ?, 'Ativo')",
+                "INSERT INTO pacientes (id, nome, cpf, cartao_sus, status, ubs) VALUES (1, 'João', '52998224725', ?, 'Ativo', 'UBS PASTORA SIQUEIRA')",
                 (cns_def,),
             )
-            # Duplicado
             conn.execute(
-                "INSERT INTO producao (paciente_id, data_atendimento, servico, quantidade) VALUES (1, '2026-12-01', 'Consulta', 1)"
+                "INSERT INTO producao (paciente_id, data_atendimento, servico, quantidade, ubs) VALUES (1, '2026-12-01', 'Consulta', 1, 'UBS PASTORA SIQUEIRA')"
             )
             conn.execute(
-                "INSERT INTO producao (paciente_id, data_atendimento, servico, quantidade) VALUES (1, '2026-12-01', 'Consulta', 1)"
+                "INSERT INTO producao (paciente_id, data_atendimento, servico, quantidade, ubs) VALUES (1, '2026-12-01', 'Consulta', 1, 'UBS PASTORA SIQUEIRA')"
             )
-            # Quantidade inválida
             conn.execute(
-                "INSERT INTO producao (paciente_id, data_atendimento, servico, quantidade) VALUES (1, '2026-12-02', 'Exame', 0)"
+                "INSERT INTO producao (paciente_id, data_atendimento, servico, quantidade, ubs) VALUES (1, '2026-12-02', 'Exame', 0, 'UBS PASTORA SIQUEIRA')"
             )
-            # Órfão (paciente_id inexistente)
             conn.execute(
-                "INSERT INTO producao (paciente_id, data_atendimento, servico, quantidade) VALUES (999, '2026-12-03', 'Vacina', 1)"
+                "INSERT INTO producao (paciente_id, data_atendimento, servico, quantidade, ubs) VALUES (999, '2026-12-03', 'Vacina', 1, 'UBS PASTORA SIQUEIRA')"
             )
             conn.commit()
 
@@ -240,8 +265,8 @@ class TestAppFlows(unittest.TestCase):
 
         with closing(sqlite3.connect(self.db_file)) as conn:
             conn.execute(
-                "INSERT INTO usuarios (nome, email, senha, is_admin) VALUES (?, ?, ?, ?)",
-                ('Operador Legado', 'legado@mirador.gov.br', 'senhaantiga', 0),
+                "INSERT INTO usuarios (nome, email, senha, is_admin, role, ubs, ativo) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                ('Operador Legado', 'legado@mirador.gov.br', 'senhaantiga', 0, 'ubs_admin', 'UBS PASTORA SIQUEIRA', 1),
             )
             conn.commit()
 
@@ -256,8 +281,8 @@ class TestAppFlows(unittest.TestCase):
             self.assertNotEqual(upgraded, 'senhaantiga')
             self.assertTrue(upgraded.startswith(('scrypt:', 'pbkdf2:')))
 
-        # Operador comum não pode acessar /paciente/novo nem /cadastro
-        for admin_route in ('/paciente/novo', '/cadastro'):
+        # Operador de UBS não pode acessar /cadastro nem /usuarios
+        for admin_route in ('/cadastro', '/usuarios', '/usuarios/novo'):
             resp = self.client.get(admin_route)
             self.assertEqual(resp.status_code, 302)
             self.assertIn('/painel', resp.headers['Location'])

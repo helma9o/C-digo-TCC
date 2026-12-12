@@ -20,9 +20,12 @@
             </nav>
 
             <div class="topbar-user-area">
+                {% if user_ubs %}
+                    <span class="workspace-pill">Workspace: {{ user_ubs }}</span>
+                {% endif %}
                 {% if logged_user %}
                     <span class="user-chip">
-                        Usuário logado: <strong>{{ logged_user }}</strong>{% if is_admin %} (administrador){% endif %}
+                        Usuário logado: <strong>{{ logged_user }}</strong>
                     </span>
                 {% endif %}
             </div>
@@ -32,7 +35,7 @@
     <div class="form-page-wrap">
         <div class="form-card">
             <h2>Novo Registro de Produção</h2>
-            <p class="form-subtitle">Registre o atendimento vinculado ao paciente e à UBS responsável.</p>
+            <p class="form-subtitle">Atendimento vinculado automaticamente ao workspace <strong>{{ user_ubs }}</strong>.</p>
 
             {% with messages = get_flashed_messages(with_categories=true) %}
                 {% if messages %}
@@ -48,20 +51,25 @@
 
             {% if not pacientes %}
                 <div class="alert alert-warning">
-                    Cadastre ao menos um paciente antes de lançar registros de produção.
+                    Cadastre ao menos um paciente na sua UBS antes de lançar registros de produção.
                 </div>
             {% endif %}
 
             {% set selected_paciente = form_data.get('paciente_id', '') if form_data else '' %}
-            {% set selected_ubs = form_data.get('ubs', '') if form_data else '' %}
 
             <form method="POST" action="{{ url_for('producao.producao_novo_post') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
                 <div class="form-group">
+                    <label for="ubs_display">UBS (Workspace)</label>
+                    <input type="text" id="ubs_display" value="{{ user_ubs }}" readonly
+                           style="background: var(--surface-muted); font-weight: 600; color: var(--sus-blue);">
+                </div>
+
+                <div class="form-group">
                     <label for="paciente_id">Paciente</label>
                     <select id="paciente_id" name="paciente_id" required>
-                        <option value="">Selecione um paciente...</option>
+                        <option value="">Selecione um paciente da sua UBS...</option>
                         {% for p in pacientes %}
                             <option value="{{ p.id }}" {% if selected_paciente|string == p.id|string %}selected{% endif %}>
                                 {{ p.nome }} - CPF {{ formatar_cpf(p.cpf) }}
@@ -89,16 +97,6 @@
                     <input type="text" id="servico" name="servico" required
                            value="{{ form_data.get('servico', '') if form_data else '' }}"
                            placeholder="Ex.: Consulta Médica, Exame Laboratorial">
-                </div>
-
-                <div class="form-group">
-                    <label for="ubs">UBS (Unidade Básica de Saúde)</label>
-                    <select id="ubs" name="ubs" required>
-                        <option value="">Selecione a UBS...</option>
-                        {% for u in ubs_opcoes %}
-                            <option value="{{ u }}" {% if selected_ubs == u %}selected{% endif %}>{{ u }}</option>
-                        {% endfor %}
-                    </select>
                 </div>
 
                 <div class="form-group">

@@ -1,0 +1,271 @@
+from contextlib import closing
+import io
+from pathlib import Path
+import re
+import sqlite3
+import tempfile
+import unittest
+
+from app import create_app
+from app.db import init_db
+from tests.test_phase3 import gerar_cpf
+from tests.test_validators import gerar_cns_definitivo, gerar_cns_provisorio
+
+
+def extract_csrf(html: str) -> str:
+    match = re.search(r'name="csrf_token"\s+value="([^"]+)"', html)
+    if not match:
+        raise AssertionError('Token CSRF não encontrado no HTML.')
+    return match.group(1)
+
+
+class TestWorkspacesRBAC(unittest.TestCase):
+    UBS_A = 'UBS PASTORA SIQUEIRA'
+    UBS_B = 'UBS POV IBIPIRA'
+
+    def setUp(self):
+        self.tmpdir = tempfile.TemporaryDirectory()
+        self.db_file = Path(self.tmpdir.name) / 'test_workspaces.db'
+        init_db(self.db_file)
+        self.app = create_app({
+            'TESTING': True,
+            'SECRET_KEY': 'test-secret-workspaces',
+            'DB_PATH': str(self.db_file),
+        })
+        self.client = self.app.test_client()
+        self._bootstrap_admin_geral()
+
+    def tearDown(self):
+        self.tmpdir.cleanup()
+
+    def _bootstrap_admin_geral(self):
+        csrf = extract_csrf(self.client.get('/cadastro').get_data(as_text=True))
+        self.client.post(
+            '/cadastro',
+            data={
+                'csrf_token': csrf,
+                'nome': 'Admin Geral',
+                'email': 'geral@mirador.gov.br',
+                'senha': 'SenhaForte123!',
+                'confirmar_senha': 'SenhaForte123!',
+            },
+            follow_redirects=True,
+        )
+
+    def _login(self, email: str, password: str = 'SenhaForte123!'):
+        csrf = extract_csrf(self.client.get('/login').get_data(as_text=True))
+        return self.client.post(
+            '/login',
+            data={'csrf_token': csrf, 'username': email, 'password': password},
+            follow_redirects=True,
+        )
+
+    def _logout(self):
+        resp = self.client.get('/painel')
+        csrf = extract_csrf(resp.get_data(as_text=True))
+        return self.client.post('/logout', data={'csrf_token': csrf}, follow_redirects=True)
+
+    def _seed_two_ubs_data(self):
+        cpf_a = gerar_cpf('529982247')
+        cns_a = gerar_cns_definitivo('12345678901')
+        cpf_b = gerar_cpf('111444777')
+        cns_b = gerar_cns_provisorio('70000000000001')
+
+        with closing(sqlite3.connect(self.db_file)) as conn:
+            conn.execute(
+                'INSERT INTO pacientes (id, nome, cpf, cartao_sus, status, ubs) VALUES (1, ?, ?, ?, ?, ?)',
+                ('Paciente Pastora A', cpf_a, cns_a, 'Ativo', self.UBS_A),
+            )
+            conn.execute(
+                'INSERT INTO pacientes (id, nome, cpf, cartao_sus, status, ubs) VALUES (2, ?, ?, ?, ?, ?)',
+                ('Paciente Ibipira B', cpf_b, cns_b, 'Ativo', self.UBS_B),
+            )
+            conn.execute(
+                "INSERT INTO producao (id, paciente_id, data_atendimento, servico, quantidade, ubs) VALUES (1, 1, '2026-12-01', 'Consulta A', 1, ?)",
+                (self.UBS_A,),
+            )
+            conn.execute(
+                "INSERT INTO producao (id, paciente_id, data_atendimento, servico, quantidade, ubs) VALUES (2, 2, '2026-12-02', 'Consulta B', 1, ?)",
+                (self.UBS_B,),
+            )
+            conn.commit()
+        return cpf_a, cns_a, cpf_b, cns_b
+
+    def test_admin_geral_gerencia_usuarios_e_tem_acesso_somente_leitura_ubs(self):
+        self._seed_two_ubs_data()
+        self._login('geral@mirador.gov.br')
+
+        # Vê ambas as UBS no painel e pode filtrar por ?ubs=
+        body_all = self.client.get('/painel').get_data(as_text=True)
+        self.assertIn('Paciente Pastora A', body_all)
+        self.assertIn('Paciente Ibipira B', body_all)
+        self.assertIn('Modo Auditoria Geral', body_all)
+
+        body_a = self.client.get(f'/painel?ubs={self.UBS_A}').get_data(as_text=True)
+        self.assertIn('Paciente Pastora A', body_a)
+        self.assertNotIn('Paciente Ibipira B', body_a)
+
+        # Vê produções de todas as UBS em /producao sem botões de edição
+        body_prod = self.client.get('/producao').get_data(as_text=True)
+        self.assertIn('Consulta A', body_prod)
+        self.assertIn('Consulta B', body_prod)
+        self.assertIn('Modo Auditoria (Somente Leitura)', body_prod)
+        self.assertNotIn('/producao/novo', body_prod)
+
+        # Bloqueado de editar, cadastrar, importar ou excluir pacientes e produções
+        csrf = extract_csrf(body_prod)
+        for get_route in ('/paciente/novo', '/paciente/1/editar', '/producao/novo', '/producao/importar'):
+            resp = self.client.get(get_route)
+            self.assertEqual(resp.status_code, 302)
+            self.assertIn('/painel', resp.headers['Location'])
+
+        for post_route in ('/paciente/1/status', '/paciente/1/excluir', '/producao/1/excluir'):
+            resp = self.client.post(post_route, data={'csrf_token': csrf}, follow_redirects=True)
+            self.assertIn('somente leitura', resp.get_data(as_text=True))
+
+        with closing(sqlite3.connect(self.db_file)) as conn:
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM producao').fetchone()[0], 2)
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM pacientes').fetchone()[0], 2)
+
+        # CRUD de usuários pelo Admin Geral
+        csrf = extract_csrf(self.client.get('/usuarios/novo').get_data(as_text=True))
+        resp = self.client.post(
+            '/usuarios/novo',
+            data={
+                'csrf_token': csrf,
+                'nome': 'Operador A',
+                'email': 'opa@mirador.gov.br',
+                'role': 'ubs_admin',
+                'ubs': self.UBS_A,
+                'ativo': '1',
+                'senha': 'SenhaForte123!',
+                'confirmar_senha': 'SenhaForte123!',
+            },
+            follow_redirects=True,
+        )
+        body_users = resp.get_data(as_text=True)
+        self.assertIn('Operador A cadastrado com sucesso', body_users)
+        self.assertIn('opa@mirador.gov.br', body_users)
+
+        # Editar usuário e inativar -> impede login do operador inativo
+        with closing(sqlite3.connect(self.db_file)) as conn:
+            op_id = conn.execute("SELECT id FROM usuarios WHERE email = 'opa@mirador.gov.br'").fetchone()[0]
+
+        csrf = extract_csrf(self.client.get(f'/usuarios/{op_id}/editar').get_data(as_text=True))
+        resp = self.client.post(
+            f'/usuarios/{op_id}/editar',
+            data={
+                'csrf_token': csrf,
+                'nome': 'Operador A Editado',
+                'email': 'opa@mirador.gov.br',
+                'role': 'ubs_admin',
+                'ubs': self.UBS_A,
+                'ativo': '1',
+            },
+            follow_redirects=True,
+        )
+        self.assertIn('Operador A Editado', resp.get_data(as_text=True))
+
+        csrf = extract_csrf(self.client.get('/usuarios').get_data(as_text=True))
+        self.client.post(f'/usuarios/{op_id}/status', data={'csrf_token': csrf}, follow_redirects=True)
+
+        # Admin Geral não pode excluir nem inativar a si mesmo
+        resp_self = self.client.post('/usuarios/1/excluir', data={'csrf_token': csrf}, follow_redirects=True)
+        self.assertIn('não pode excluir sua própria conta', resp_self.get_data(as_text=True))
+
+        self._logout()
+        resp_inactive = self._login('opa@mirador.gov.br')
+        self.assertIn('conta está inativa', resp_inactive.get_data(as_text=True))
+
+        # Admin Geral reativa e depois exclui operador de teste
+        self._login('geral@mirador.gov.br')
+        csrf = extract_csrf(self.client.get('/usuarios').get_data(as_text=True))
+        self.client.post(f'/usuarios/{op_id}/status', data={'csrf_token': csrf})
+        resp_del = self.client.post(f'/usuarios/{op_id}/excluir', data={'csrf_token': csrf}, follow_redirects=True)
+        self.assertIn('excluído com sucesso', resp_del.get_data(as_text=True))
+
+    def test_isolamento_total_entre_workspaces_ubs(self):
+        _, _, cpf_b, cns_b = self._seed_two_ubs_data()
+        self._login('geral@mirador.gov.br')
+
+        # Cria dois operadores de UBS distintas
+        for nome, email, ubs in [
+            ('Operador A', 'opa@mirador.gov.br', self.UBS_A),
+            ('Operador B', 'opb@mirador.gov.br', self.UBS_B),
+        ]:
+            csrf = extract_csrf(self.client.get('/usuarios/novo').get_data(as_text=True))
+            self.client.post(
+                '/usuarios/novo',
+                data={
+                    'csrf_token': csrf,
+                    'nome': nome,
+                    'email': email,
+                    'role': 'ubs_admin',
+                    'ubs': ubs,
+                    'ativo': '1',
+                    'senha': 'SenhaForte123!',
+                    'confirmar_senha': 'SenhaForte123!',
+                },
+            )
+        self._logout()
+
+        # Login como Operador da UBS A
+        self._login('opa@mirador.gov.br')
+
+        # Mesmo passando ?ubs=UBS_B, vê SOMENTE UBS A no painel, produção e CSV
+        painel_body = self.client.get(f'/painel?ubs={self.UBS_B}').get_data(as_text=True)
+        self.assertIn('Paciente Pastora A', painel_body)
+        self.assertNotIn('Paciente Ibipira B', painel_body)
+
+        prod_body = self.client.get(f'/producao?ubs={self.UBS_B}').get_data(as_text=True)
+        self.assertIn('Consulta A', prod_body)
+        self.assertNotIn('Consulta B', prod_body)
+
+        # Não consegue editar, inativar ou excluir paciente 2 (UBS B)
+        resp_edit_b = self.client.get('/paciente/2/editar', follow_redirects=True)
+        self.assertIn('pertence a outra UBS', resp_edit_b.get_data(as_text=True))
+
+        csrf = extract_csrf(self.client.get('/painel').get_data(as_text=True))
+        for route in ('/paciente/2/status', '/paciente/2/excluir', '/producao/2/excluir'):
+            resp = self.client.post(route, data={'csrf_token': csrf}, follow_redirects=True)
+            self.assertIn('pertence a outra UBS', resp.get_data(as_text=True))
+
+        # Não consegue lançar produção para paciente 2 (UBS B)
+        csrf = extract_csrf(self.client.get('/producao/novo').get_data(as_text=True))
+        resp_prod_b = self.client.post(
+            '/producao/novo',
+            data={
+                'csrf_token': csrf,
+                'paciente_id': '2',
+                'data_atendimento': '2026-12-10',
+                'servico': 'Tentativa Cruzada',
+                'quantidade': '1',
+            },
+        )
+        self.assertIn('pertence a outra UBS', resp_prod_b.get_data(as_text=True))
+
+        # Importação CSV rejeita linha com UBS B ou paciente da UBS B
+        csv_content = '\n'.join([
+            'cpf;cartao_sus;data_atendimento;servico;quantidade;ubs;observacao',
+            f'{cpf_b};;2026-12-10;Vacina;1;{self.UBS_B};Outra UBS',
+            f';{cns_b};2026-12-10;Vacina;1;{self.UBS_A};Paciente pertence a outra UBS',
+        ])
+        csrf = extract_csrf(self.client.get('/producao/importar').get_data(as_text=True))
+        resp_imp = self.client.post(
+            '/producao/importar',
+            data={
+                'csrf_token': csrf,
+                'arquivo': (io.BytesIO(csv_content.encode('utf-8')), 'cruzado.csv'),
+            },
+            content_type='multipart/form-data',
+        )
+        imp_body = resp_imp.get_data(as_text=True)
+        self.assertIn('diferente do seu workspace', imp_body)
+        self.assertIn('Paciente não encontrado no workspace', imp_body)
+
+        with closing(sqlite3.connect(self.db_file)) as conn:
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM producao').fetchone()[0], 2)
+
+
+if __name__ == '__main__':
+    unittest.main()

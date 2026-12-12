@@ -1,10 +1,10 @@
 import logging
 import sqlite3
 
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 
 from app.db import get_db
-from app.security import admin_required
+from app.security import ubs_admin_required
 from app.validators import (
     formatar_cartao_sus,
     formatar_cpf,
@@ -61,14 +61,15 @@ def _validate_patient_form(form) -> tuple[dict | None, dict, str | None]:
 
 
 @bp.route('/paciente/novo', methods=['GET'])
-@admin_required
+@ubs_admin_required
 def paciente_novo():
     return render_template('cadastrar_paciente.html', form_data={}, modo_edicao=False)
 
 
 @bp.route('/paciente/novo', methods=['POST'])
-@admin_required
+@ubs_admin_required
 def paciente_novo_post():
+    user_ubs = session['user_ubs']
     cleaned, form_data, error = _validate_patient_form(request.form)
     if error:
         flash(error, 'error')
@@ -92,8 +93,8 @@ def paciente_novo_post():
 
         cursor.execute(
             '''
-            INSERT INTO pacientes (nome, cpf, cartao_sus, data_nascimento, status)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO pacientes (nome, cpf, cartao_sus, data_nascimento, status, ubs)
+            VALUES (?, ?, ?, ?, ?, ?)
             ''',
             (
                 cleaned['nome'],
@@ -101,6 +102,7 @@ def paciente_novo_post():
                 cleaned['cartao_sus'],
                 cleaned['data_nascimento'],
                 cleaned['status'],
+                user_ubs,
             ),
         )
         conn.commit()
@@ -115,12 +117,13 @@ def paciente_novo_post():
 
 
 @bp.route('/paciente/<int:paciente_id>/editar', methods=['GET'])
-@admin_required
+@ubs_admin_required
 def paciente_editar(paciente_id: int):
+    user_ubs = session['user_ubs']
     try:
         conn = get_db()
         paciente = conn.execute(
-            'SELECT id, nome, cpf, cartao_sus, data_nascimento, status FROM pacientes WHERE id = ?',
+            'SELECT id, nome, cpf, cartao_sus, data_nascimento, status, ubs FROM pacientes WHERE id = ?',
             (paciente_id,),
         ).fetchone()
     except sqlite3.Error:
@@ -130,6 +133,10 @@ def paciente_editar(paciente_id: int):
 
     if not paciente:
         flash('Paciente não encontrado.', 'error')
+        return redirect(url_for('painel.painel'))
+
+    if paciente['ubs'] != user_ubs:
+        flash('Acesso negado: este paciente pertence a outra UBS.', 'error')
         return redirect(url_for('painel.painel'))
 
     form_data = {
@@ -148,8 +155,9 @@ def paciente_editar(paciente_id: int):
 
 
 @bp.route('/paciente/<int:paciente_id>/editar', methods=['POST'])
-@admin_required
+@ubs_admin_required
 def paciente_editar_post(paciente_id: int):
+    user_ubs = session['user_ubs']
     cleaned, form_data, error = _validate_patient_form(request.form)
     if error:
         flash(error, 'error')
@@ -164,9 +172,13 @@ def paciente_editar_post(paciente_id: int):
         conn = get_db()
         cursor = conn.cursor()
 
-        atual = cursor.execute('SELECT id FROM pacientes WHERE id = ?', (paciente_id,)).fetchone()
+        atual = cursor.execute('SELECT id, ubs FROM pacientes WHERE id = ?', (paciente_id,)).fetchone()
         if not atual:
             flash('Paciente não encontrado.', 'error')
+            return redirect(url_for('painel.painel'))
+
+        if atual['ubs'] != user_ubs:
+            flash('Acesso negado: este paciente pertence a outra UBS.', 'error')
             return redirect(url_for('painel.painel'))
 
         cursor.execute(
@@ -190,7 +202,7 @@ def paciente_editar_post(paciente_id: int):
             '''
             UPDATE pacientes
             SET nome = ?, cpf = ?, cartao_sus = ?, data_nascimento = ?, status = ?
-            WHERE id = ?
+            WHERE id = ? AND ubs = ?
             ''',
             (
                 cleaned['nome'],
@@ -199,6 +211,7 @@ def paciente_editar_post(paciente_id: int):
                 cleaned['data_nascimento'],
                 cleaned['status'],
                 paciente_id,
+                user_ubs,
             ),
         )
         conn.commit()
@@ -218,20 +231,28 @@ def paciente_editar_post(paciente_id: int):
 
 
 @bp.route('/paciente/<int:paciente_id>/status', methods=['POST'])
-@admin_required
+@ubs_admin_required
 def paciente_alternar_status(paciente_id: int):
+    user_ubs = session['user_ubs']
     try:
         conn = get_db()
         paciente = conn.execute(
-            'SELECT id, nome, status FROM pacientes WHERE id = ?',
+            'SELECT id, nome, status, ubs FROM pacientes WHERE id = ?',
             (paciente_id,),
         ).fetchone()
         if not paciente:
             flash('Paciente não encontrado.', 'error')
             return redirect(url_for('painel.painel'))
 
+        if paciente['ubs'] != user_ubs:
+            flash('Acesso negado: este paciente pertence a outra UBS.', 'error')
+            return redirect(url_for('painel.painel'))
+
         novo_status = 'Inativo' if paciente['status'] in ('Ativo', 'Em tratamento') else 'Ativo'
-        conn.execute('UPDATE pacientes SET status = ? WHERE id = ?', (novo_status, paciente_id))
+        conn.execute(
+            'UPDATE pacientes SET status = ? WHERE id = ? AND ubs = ?',
+            (novo_status, paciente_id, user_ubs),
+        )
         conn.commit()
 
         flash(f'Status de {paciente["nome"]} alterado para {novo_status}.', 'success')
@@ -243,16 +264,21 @@ def paciente_alternar_status(paciente_id: int):
 
 
 @bp.route('/paciente/<int:paciente_id>/excluir', methods=['POST'])
-@admin_required
+@ubs_admin_required
 def paciente_excluir(paciente_id: int):
+    user_ubs = session['user_ubs']
     try:
         conn = get_db()
         paciente = conn.execute(
-            'SELECT id, nome FROM pacientes WHERE id = ?',
+            'SELECT id, nome, ubs FROM pacientes WHERE id = ?',
             (paciente_id,),
         ).fetchone()
         if not paciente:
             flash('Paciente não encontrado.', 'error')
+            return redirect(url_for('painel.painel'))
+
+        if paciente['ubs'] != user_ubs:
+            flash('Acesso negado: este paciente pertence a outra UBS.', 'error')
             return redirect(url_for('painel.painel'))
 
         vinculos = conn.execute(
@@ -267,7 +293,7 @@ def paciente_excluir(paciente_id: int):
             )
             return redirect(url_for('painel.painel'))
 
-        conn.execute('DELETE FROM pacientes WHERE id = ?', (paciente_id,))
+        conn.execute('DELETE FROM pacientes WHERE id = ? AND ubs = ?', (paciente_id, user_ubs))
         conn.commit()
         flash('Paciente excluído com sucesso.', 'success')
     except sqlite3.Error:

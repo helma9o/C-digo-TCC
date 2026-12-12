@@ -20,9 +20,12 @@
             </nav>
 
             <div class="topbar-user-area">
+                {% if user_ubs %}
+                    <span class="workspace-pill">Workspace: {{ user_ubs }}</span>
+                {% endif %}
                 {% if logged_user %}
                     <span class="user-chip">
-                        Usuário logado: <strong>{{ logged_user }}</strong>{% if is_admin %} (administrador){% endif %}
+                        Usuário logado: <strong>{{ logged_user }}</strong>
                     </span>
                 {% endif %}
             </div>
@@ -32,7 +35,7 @@
     <div class="form-page-wrap">
         <div class="form-card">
             <h2>{{ 'Editar Paciente' if modo_edicao else 'Cadastrar Paciente' }}</h2>
-            <p class="form-subtitle">Preencha os dados cadastrais com validação oficial de CPF e Cartão SUS.</p>
+            <p class="form-subtitle">Cadastro vinculado ao workspace <strong>{{ user_ubs }}</strong>.</p>
 
             {% with messages = get_flashed_messages(with_categories=true) %}
                 {% if messages %}
