@@ -4,83 +4,113 @@
 {% block body_class %}form-page{% endblock %}
 
 {% block content %}
-    <div class="form-card">
-        <h2>Novo Registro de Produção</h2>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a href="{{ url_for('painel.painel') }}" class="topbar-brand">
+                <img src="{{ url_for('static', filename='img/logo-digisus.svg') }}" alt="DIGISUS Mirador" />
+                <div class="topbar-brand-text">
+                    <span class="topbar-brand-title">DIGISUS MIRADOR</span>
+                    <span class="topbar-brand-sub">AUDITORIA E GESTÃO SUS</span>
+                </div>
+            </a>
 
-        {% with messages = get_flashed_messages(with_categories=true) %}
-            {% if messages %}
-                <div class="flash-container">
-                    {% for category, message in messages %}
-                        <div class="alert alert-{{ category if category in ['success', 'error', 'warning', 'info'] else 'error' }}">
-                            {{ message }}
-                        </div>
-                    {% endfor %}
+            <nav class="nav-links">
+                <a href="{{ url_for('painel.painel') }}" class="nav-link">Painel</a>
+                <a href="{{ url_for('producao.listar_producao') }}" class="nav-link is-active">Produção</a>
+            </nav>
+
+            <div class="topbar-user-area">
+                {% if logged_user %}
+                    <span class="user-chip">
+                        Usuário logado: <strong>{{ logged_user }}</strong>{% if is_admin %} (administrador){% endif %}
+                    </span>
+                {% endif %}
+            </div>
+        </div>
+    </header>
+
+    <div class="form-page-wrap">
+        <div class="form-card">
+            <h2>Novo Registro de Produção</h2>
+            <p class="form-subtitle">Registre o atendimento vinculado ao paciente e à UBS responsável.</p>
+
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    <div class="flash-container">
+                        {% for category, message in messages %}
+                            <div class="alert alert-{{ category if category in ['success', 'error', 'warning', 'info'] else 'error' }}">
+                                {{ message }}
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            {% endwith %}
+
+            {% if not pacientes %}
+                <div class="alert alert-warning">
+                    Cadastre ao menos um paciente antes de lançar registros de produção.
                 </div>
             {% endif %}
-        {% endwith %}
 
-        {% if not pacientes %}
-            <div class="alert alert-warning">
-                Cadastre ao menos um paciente antes de lançar registros de produção.
-            </div>
-        {% endif %}
+            {% set selected_paciente = form_data.get('paciente_id', '') if form_data else '' %}
+            {% set selected_ubs = form_data.get('ubs', '') if form_data else '' %}
 
-        {% set selected_paciente = form_data.get('paciente_id', '') if form_data else '' %}
-        {% set selected_ubs = form_data.get('ubs', '') if form_data else '' %}
+            <form method="POST" action="{{ url_for('producao.producao_novo_post') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
-        <form method="POST" action="{{ url_for('producao.producao_novo_post') }}">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="form-group">
+                    <label for="paciente_id">Paciente</label>
+                    <select id="paciente_id" name="paciente_id" required>
+                        <option value="">Selecione um paciente...</option>
+                        {% for p in pacientes %}
+                            <option value="{{ p.id }}" {% if selected_paciente|string == p.id|string %}selected{% endif %}>
+                                {{ p.nome }} - CPF {{ formatar_cpf(p.cpf) }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
 
-            <div class="form-group">
-                <label for="paciente_id">Paciente</label>
-                <select id="paciente_id" name="paciente_id" required>
-                    <option value="">Selecione um paciente...</option>
-                    {% for p in pacientes %}
-                        <option value="{{ p.id }}" {% if selected_paciente|string == p.id|string %}selected{% endif %}>
-                            {{ p.nome }} - CPF {{ formatar_cpf(p.cpf) }}
-                        </option>
-                    {% endfor %}
-                </select>
-            </div>
+                <div class="form-grid-2">
+                    <div class="form-group">
+                        <label for="data_atendimento">Data do atendimento</label>
+                        <input type="date" id="data_atendimento" name="data_atendimento" required
+                               value="{{ form_data.get('data_atendimento', '') if form_data else '' }}">
+                    </div>
 
-            <div class="form-group">
-                <label for="data_atendimento">Data do atendimento</label>
-                <input type="date" id="data_atendimento" name="data_atendimento" required
-                       value="{{ form_data.get('data_atendimento', '') if form_data else '' }}">
-            </div>
+                    <div class="form-group">
+                        <label for="quantidade">Quantidade</label>
+                        <input type="number" id="quantidade" name="quantidade" min="1" required
+                               value="{{ form_data.get('quantidade', '1') if form_data else '1' }}">
+                    </div>
+                </div>
 
-            <div class="form-group">
-                <label for="servico">Serviço / Procedimento</label>
-                <input type="text" id="servico" name="servico" required
-                       value="{{ form_data.get('servico', '') if form_data else '' }}"
-                       placeholder="Ex.: Consulta Médica, Exame Laboratorial">
-            </div>
+                <div class="form-group">
+                    <label for="servico">Serviço / Procedimento</label>
+                    <input type="text" id="servico" name="servico" required
+                           value="{{ form_data.get('servico', '') if form_data else '' }}"
+                           placeholder="Ex.: Consulta Médica, Exame Laboratorial">
+                </div>
 
-            <div class="form-group">
-                <label for="quantidade">Quantidade</label>
-                <input type="number" id="quantidade" name="quantidade" min="1" required
-                       value="{{ form_data.get('quantidade', '1') if form_data else '1' }}">
-            </div>
+                <div class="form-group">
+                    <label for="ubs">UBS (Unidade Básica de Saúde)</label>
+                    <select id="ubs" name="ubs" required>
+                        <option value="">Selecione a UBS...</option>
+                        {% for u in ubs_opcoes %}
+                            <option value="{{ u }}" {% if selected_ubs == u %}selected{% endif %}>{{ u }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
 
-            <div class="form-group">
-                <label for="ubs">UBS (Unidade Básica de Saúde)</label>
-                <select id="ubs" name="ubs" required>
-                    <option value="">Selecione a UBS...</option>
-                    {% for u in ubs_opcoes %}
-                        <option value="{{ u }}" {% if selected_ubs == u %}selected{% endif %}>{{ u }}</option>
-                    {% endfor %}
-                </select>
-            </div>
+                <div class="form-group">
+                    <label for="observacao">Observação</label>
+                    <textarea id="observacao" name="observacao"
+                              placeholder="Informações adicionais (opcional)">{{ form_data.get('observacao', '') if form_data else '' }}</textarea>
+                </div>
 
-            <div class="form-group">
-                <label for="observacao">Observação</label>
-                <textarea id="observacao" name="observacao"
-                          placeholder="Informações adicionais (opcional)">{{ form_data.get('observacao', '') if form_data else '' }}</textarea>
-            </div>
+                <button type="submit" class="btn btn-success">Salvar Produção</button>
+            </form>
 
-            <button type="submit" class="btn btn-success">Salvar Produção</button>
-        </form>
-
-        <a href="{{ url_for('producao.listar_producao') }}" class="back-link">← Voltar para Produção</a>
+            <a href="{{ url_for('producao.listar_producao') }}" class="back-link">← Voltar para Produção</a>
+        </div>
     </div>
 {% endblock %}
