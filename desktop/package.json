@@ -27,7 +27,21 @@
     "extraResources": [
       {
         "from": "../app",
-        "to": "backend/app"
+        "to": "backend/app",
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**"
+        ]
+      },
+      {
+        "from": "../venv/Lib/site-packages",
+        "to": "backend/site-packages",
+        "filter": [
+          "**/*",
+          "!pip/**",
+          "!pip-*",
+          "!**/__pycache__/**"
+        ]
       },
       {
         "from": "../criar_banco.py",
@@ -40,9 +54,14 @@
     ],
     "win": {
       "icon": "assets/icon.png",
+      "signAndEditExecutable": false,
       "target": [
-        "nsis",
-        "portable"
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
       ]
     }
   }

@@ -100,6 +100,10 @@ function resolvePythonExecutable(projectRoot) {
 
 function buildPythonPath(projectRoot) {
     const entries = [projectRoot];
+    const packagedSitePackages = path.join(projectRoot, 'site-packages');
+    if (fs.existsSync(packagedSitePackages)) {
+        entries.push(packagedSitePackages);
+    }
     const venvSitePackages = path.join(projectRoot, 'venv', 'Lib', 'site-packages');
     if (fs.existsSync(venvSitePackages)) {
         entries.push(venvSitePackages);
