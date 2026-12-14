@@ -102,7 +102,9 @@ def init_db(db_path: Path | str) -> Path:
                 is_admin INTEGER NOT NULL DEFAULT 0,
                 role TEXT NOT NULL DEFAULT 'ubs_admin',
                 ubs TEXT NOT NULL DEFAULT '',
-                ativo INTEGER NOT NULL DEFAULT 1
+                ativo INTEGER NOT NULL DEFAULT 1,
+                deve_alterar_senha INTEGER NOT NULL DEFAULT 0,
+                solicitou_redefinicao INTEGER NOT NULL DEFAULT 0
             )
         ''')
 
@@ -154,6 +156,10 @@ def init_db(db_path: Path | str) -> Path:
             cursor.execute("ALTER TABLE usuarios ADD COLUMN ubs TEXT NOT NULL DEFAULT ''")
         if 'ativo' not in colunas_usuarios:
             cursor.execute('ALTER TABLE usuarios ADD COLUMN ativo INTEGER NOT NULL DEFAULT 1')
+        if 'deve_alterar_senha' not in colunas_usuarios:
+            cursor.execute('ALTER TABLE usuarios ADD COLUMN deve_alterar_senha INTEGER NOT NULL DEFAULT 0')
+        if 'solicitou_redefinicao' not in colunas_usuarios:
+            cursor.execute('ALTER TABLE usuarios ADD COLUMN solicitou_redefinicao INTEGER NOT NULL DEFAULT 0')
 
         cursor.execute('PRAGMA table_info(pacientes)')
         colunas_pacientes = [row[1] for row in cursor.fetchall()]

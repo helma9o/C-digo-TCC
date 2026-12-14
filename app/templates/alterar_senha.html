@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+
+{% block title %}Alterar Senha - DIGISUS Mirador{% endblock %}
+{% block body_class %}form-page{% endblock %}
+
+{% block content %}
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a href="{{ url_for('painel.painel') }}" class="topbar-brand">
+                <img src="{{ url_for('static', filename='img/logo-digisus.svg') }}" alt="DIGISUS Mirador" />
+                <div class="topbar-brand-text">
+                    <span class="topbar-brand-title">DIGISUS MIRADOR</span>
+                    <span class="topbar-brand-sub">AUDITORIA E GESTÃO SUS</span>
+                </div>
+            </a>
+
+            <nav class="nav-links">
+                {% if not must_change_password %}
+                    <a href="{{ url_for('painel.painel') }}" class="nav-link">Painel</a>
+                    <a href="{{ url_for('producao.listar_producao') }}" class="nav-link">Produção</a>
+                    {% if is_admin_geral %}
+                        <a href="{{ url_for('ubs.listar_ubs_view') }}" class="nav-link">UBS</a>
+                        <a href="{{ url_for('usuarios.listar_usuarios') }}" class="nav-link">Usuários</a>
+                    {% endif %}
+                {% endif %}
+                <a href="{{ url_for('auth.alterar_senha') }}" class="nav-link is-active">Alterar Senha</a>
+            </nav>
+
+            <div class="topbar-user-area">
+                {% if is_admin_geral %}
+                    <span class="workspace-pill workspace-pill--geral">Administração Geral</span>
+                {% elif user_ubs %}
+                    <span class="workspace-pill workspace-pill--ubs">{{ user_ubs }}</span>
+                {% endif %}
+                {% if logged_user %}
+                    <span class="user-chip">
+                        Usuário logado: <strong>{{ logged_user }}</strong>
+                    </span>
+                {% endif %}
+                <form method="POST" action="{{ url_for('auth.logout') }}" class="logout-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn-logout">Sair</button>
+                </form>
+            </div>
+        </div>
+    </header>
+
+    <div class="form-page-wrap">
+        <div class="form-card">
+            <h2>Alterar Senha de Acesso</h2>
+            <p class="form-subtitle">Defina uma senha pessoal e segura com no mínimo 8 caracteres.</p>
+
+            {% if must_change_password %}
+                <div class="alert alert-warning">
+                    Sua conta está com senha provisória. Por segurança, altere sua senha antes de acessar os demais módulos do sistema.
+                </div>
+            {% endif %}
+
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    <div class="flash-container">
+                        {% for category, message in messages %}
+                            <div class="alert alert-{{ category if category in ['success', 'error', 'warning', 'info'] else 'info' }}">
+                                {{ message }}
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            {% endwith %}
+
+            <form method="POST" action="{{ url_for('auth.alterar_senha_post') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                <div class="form-group">
+                    <label for="senha_atual">Senha Atual</label>
+                    <input type="password" id="senha_atual" name="senha_atual" required
+                           placeholder="Digite a senha atual ou provisória" autocomplete="current-password">
+                </div>
+
+                <div class="form-grid-2">
+                    <div class="form-group">
+                        <label for="nova_senha">Nova Senha</label>
+                        <input type="password" id="nova_senha" name="nova_senha" required minlength="8"
+                               placeholder="Mínimo 8 caracteres" autocomplete="new-password">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="confirmar_senha">Confirmar Nova Senha</label>
+                        <input type="password" id="confirmar_senha" name="confirmar_senha" required minlength="8"
+                               placeholder="Repita a nova senha" autocomplete="new-password">
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-success">Salvar Nova Senha</button>
+            </form>
+
+            {% if not must_change_password %}
+                <a href="{{ url_for('painel.painel') }}" class="back-link">← Voltar para o Painel</a>
+            {% endif %}
+        </div>
+    </div>
+{% endblock %}

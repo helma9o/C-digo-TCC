@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+
+{% block title %}Redefinir Senha - DIGISUS Mirador{% endblock %}
+{% block body_class %}login-page{% endblock %}
+
+{% block content %}
+    <div class="login-shell">
+        <aside class="login-brand">
+            <div class="login-brand-stripe"></div>
+
+            <div class="login-logo-wrap">
+                <img src="{{ url_for('static', filename='img/logo-digisus.svg') }}"
+                     alt="Logotipo DIGISUS Mirador - Referência SUS"
+                     class="login-logo" />
+                <div>
+                    <span class="sus-pill">SISTEMA ÚNICO DE SAÚDE • MIRADOR - MA</span>
+                    <h1 class="brand-title">DIGISUS <span>MIRADOR</span></h1>
+                </div>
+            </div>
+
+            <p class="brand-subtitle">
+                Recuperação segura de acesso para coordenadores de UBS e administradores do sistema.
+            </p>
+
+            <ul class="brand-features">
+                <li>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+                    <span>Solicitação registrada diretamente ao Administrador Geral</span>
+                </li>
+                <li>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+                    <span>Troca obrigatória no primeiro login após redefinição</span>
+                </li>
+            </ul>
+
+            <div class="sus-badge-footer">
+                <span class="sus-cross-mini" aria-hidden="true">+</span>
+                <span>Saúde Pública Digital • Auditoria Integrada SUS</span>
+            </div>
+        </aside>
+
+        <section class="login-panel">
+            <div class="login-panel-header">
+                <h2>Redefinir Senha</h2>
+                <p>Informe seu email cadastrado para solicitar uma nova senha provisória ao Administrador Geral.</p>
+            </div>
+
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    <div class="flash-container">
+                        {% for category, message in messages %}
+                            <div class="alert alert-{{ category if category in ['success', 'error', 'warning', 'info'] else 'info' }}">
+                                {{ message }}
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            {% endwith %}
+
+            <form method="POST" action="{{ url_for('auth.esqueci_senha_post') }}" class="login-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                <div class="form-group">
+                    <label for="email">Email cadastrado</label>
+                    <input type="email" id="email" name="email" required
+                           value="{{ form_data.get('email', '') if form_data else '' }}"
+                           placeholder="seu.email@exemplo.com" autocomplete="email">
+                </div>
+
+                <button type="submit" class="btn btn-primary login-submit">Solicitar Redefinição de Senha</button>
+            </form>
+
+            <a href="{{ url_for('auth.login') }}" class="aux-link">← Voltar para o Login</a>
+
+            <div class="login-panel-footer">
+                DIGISUS Mirador • Gestão e Auditoria em Saúde
+            </div>
+        </section>
+    </div>
+{% endblock %}

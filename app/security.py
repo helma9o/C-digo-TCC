@@ -146,3 +146,20 @@ def admin_or_bootstrap_required(view):
             return redirect(url_for('auth.login'))
         return view(*args, **kwargs)
     return wrapped
+
+
+def enforce_password_change():
+    """Redireciona usuários com troca obrigatória pendente para a alteração de senha."""
+    if not session.get('user_id') or not session.get('must_change_password'):
+        return None
+    allowed_endpoints = {
+        'auth.alterar_senha',
+        'auth.alterar_senha_post',
+        'auth.logout',
+        'static',
+    }
+    if request.endpoint in allowed_endpoints:
+        return None
+    if request.method == 'GET':
+        flash('Por segurança, altere sua senha provisória antes de continuar.', 'warning')
+    return redirect(url_for('auth.alterar_senha'))

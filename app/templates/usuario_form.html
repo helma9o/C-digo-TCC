@@ -52,7 +52,15 @@
             {% set role_atual = form_data.get('role', 'ubs_admin') if form_data else 'ubs_admin' %}
             {% set ubs_atual = form_data.get('ubs', '') if form_data else '' %}
             {% set ativo_atual = form_data.get('ativo', 1) if form_data else 1 %}
+            {% set deve_alterar_atual = form_data.get('deve_alterar_senha', 0) if form_data else 0 %}
+            {% set solicitou_redefinicao_atual = form_data.get('solicitou_redefinicao', 0) if form_data else 0 %}
             {% set action_url = url_for('usuarios.usuario_editar_post', usuario_id=usuario_id) if modo_edicao else url_for('usuarios.usuario_novo_post') %}
+
+            {% if modo_edicao and solicitou_redefinicao_atual %}
+                <div class="alert alert-warning">
+                    Este usuário solicitou redefinição de senha na tela de login. Defina uma nova senha provisória abaixo para liberar o acesso.
+                </div>
+            {% endif %}
 
             <form method="POST" action="{{ action_url }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -113,6 +121,14 @@
                                {% if not modo_edicao %}required{% endif %}
                                minlength="8" placeholder="Repita a senha" autocomplete="new-password">
                     </div>
+                </div>
+
+                <div class="form-group checkbox-field">
+                    <label class="checkbox-label" for="deve_alterar_senha">
+                        <input type="checkbox" id="deve_alterar_senha" name="deve_alterar_senha" value="1"
+                               {% if deve_alterar_atual %}checked{% endif %}>
+                        <span>Exigir que o usuário altere a senha no próximo login</span>
+                    </label>
                 </div>
 
                 <button type="submit" class="btn btn-success">

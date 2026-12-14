@@ -86,6 +86,8 @@
                 <button type="submit" class="btn btn-primary login-submit">Entrar no Sistema</button>
             </form>
 
+            <a href="{{ url_for('auth.esqueci_senha') }}" class="aux-link">Esqueci minha senha</a>
+
             {% if is_admin or not admin_exists %}
                 <a href="{{ url_for('auth.cadastro') }}" class="aux-link">
                     {% if not admin_exists %}

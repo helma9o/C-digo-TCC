@@ -1,4 +1,5 @@
 import logging
+import re
 import sqlite3
 
 from flask import Blueprint, flash, jsonify, redirect, render_template, request, session, url_for
@@ -48,7 +49,7 @@ def login_post():
         cursor = conn.cursor()
         cursor.execute(
             '''
-            SELECT id, nome, email, senha, is_admin, role, ubs, ativo
+            SELECT id, nome, email, senha, is_admin, role, ubs, ativo, deve_alterar_senha
             FROM usuarios
             WHERE LOWER(email) = LOWER(?)
             ''',
@@ -72,13 +73,18 @@ def login_post():
                         flash('Usuário sem UBS vinculada. Contate o Administrador Geral.', 'error')
                     return render_template('login.html', form_data={'username': username})
 
+            must_change = bool(usuario['deve_alterar_senha'])
             session.clear()
             session['user_id'] = usuario['id']
             session['user_name'] = usuario['nome']
             session['user_role'] = role
             session['user_ubs'] = user_ubs
             session['is_admin'] = (role == ROLE_ADMIN_GERAL)
+            session['must_change_password'] = must_change
             generate_csrf_token()
+            if must_change:
+                flash('Bem-vindo(a)! Defina sua nova senha pessoal para liberar o acesso.', 'warning')
+                return redirect(url_for('auth.alterar_senha'))
             flash(f'Bem-vindo(a), {usuario["nome"]}!', 'success')
             return redirect(url_for('painel.painel'))
 
@@ -153,6 +159,104 @@ def cadastro_post():
         logger.exception('Erro ao cadastrar administrador.')
         flash('Erro interno ao cadastrar administrador. Tente novamente.', 'error')
         return render_template('cadastro.html', form_data=form_data)
+
+
+@bp.route('/minha-senha', methods=['GET'])
+@login_required
+def alterar_senha():
+    return render_template('alterar_senha.html')
+
+
+@bp.route('/minha-senha', methods=['POST'])
+@login_required
+def alterar_senha_post():
+    senha_atual = request.form.get('senha_atual', '')
+    nova_senha = request.form.get('nova_senha', '')
+    confirmar_senha = request.form.get('confirmar_senha', '')
+
+    if not senha_atual or not nova_senha or not confirmar_senha:
+        flash('Preencha todos os campos para alterar sua senha.', 'error')
+        return render_template('alterar_senha.html')
+
+    if len(nova_senha) < 8:
+        flash('A nova senha deve ter no mínimo 8 caracteres.', 'error')
+        return render_template('alterar_senha.html')
+
+    if nova_senha != confirmar_senha:
+        flash('A confirmação da nova senha não confere.', 'error')
+        return render_template('alterar_senha.html')
+
+    if nova_senha == senha_atual:
+        flash('A nova senha deve ser diferente da senha atual.', 'error')
+        return render_template('alterar_senha.html')
+
+    try:
+        conn = get_db()
+        usuario = conn.execute(
+            'SELECT id, senha, ativo FROM usuarios WHERE id = ?',
+            (session['user_id'],),
+        ).fetchone()
+        if not usuario or not usuario['ativo']:
+            session.clear()
+            flash('Sua sessão expirou ou a conta está inativa.', 'error')
+            return redirect(url_for('auth.login'))
+
+        if not verify_and_upgrade_password(conn, usuario['id'], usuario['senha'], senha_atual):
+            flash('Senha atual incorreta.', 'error')
+            return render_template('alterar_senha.html')
+
+        conn.execute(
+            '''
+            UPDATE usuarios
+            SET senha = ?, deve_alterar_senha = 0, solicitou_redefinicao = 0
+            WHERE id = ?
+            ''',
+            (hash_password(nova_senha), usuario['id']),
+        )
+        conn.commit()
+    except sqlite3.Error:
+        logger.exception('Erro ao atualizar senha do usuário')
+        flash('Erro ao salvar a nova senha.', 'error')
+        return render_template('alterar_senha.html')
+
+    session['must_change_password'] = False
+    flash('Senha alterada com sucesso!', 'success')
+    return redirect(url_for('painel.painel'))
+
+
+@bp.route('/esqueci-senha', methods=['GET'])
+def esqueci_senha():
+    return render_template('esqueci_senha.html', form_data=None)
+
+
+@bp.route('/esqueci-senha', methods=['POST'])
+def esqueci_senha_post():
+    email = (request.form.get('email') or '').strip().lower()
+    if not email or not re.match(r'^[^@\s]+@[^@\s]+\.[^@\s]+$', email):
+        flash('Informe um email válido.', 'error')
+        return render_template('esqueci_senha.html', form_data={'email': email})
+
+    try:
+        conn = get_db()
+        conn.execute(
+            '''
+            UPDATE usuarios
+            SET solicitou_redefinicao = 1
+            WHERE LOWER(email) = LOWER(?) AND ativo = 1
+            ''',
+            (email,),
+        )
+        conn.commit()
+    except sqlite3.Error:
+        logger.exception('Erro ao registrar solicitação de redefinição de senha')
+        flash('Não foi possível registrar a solicitação no momento.', 'error')
+        return render_template('esqueci_senha.html', form_data={'email': email})
+
+    flash(
+        'Se o email informado estiver cadastrado e ativo, sua solicitação de redefinição de senha foi enviada ao Administrador Geral.',
+        'info',
+    )
+    return redirect(url_for('auth.login'))
 
 
 @bp.route('/logout', methods=['POST'])

@@ -19,6 +19,7 @@
                 <a href="{{ url_for('ubs.listar_ubs_view') }}" class="nav-link">UBS</a>
                 <a href="{{ url_for('usuarios.listar_usuarios') }}" class="nav-link is-active">Usuários</a>
                 <a href="{{ url_for('auth.cadastro') }}" class="nav-link">Novo Administrador</a>
+                <a href="{{ url_for('auth.alterar_senha') }}" class="nav-link">Alterar Senha</a>
             </nav>
 
             <div class="topbar-user-area">
@@ -129,16 +130,23 @@
                                         {% endif %}
                                     </td>
                                     <td>
-                                        {% if u.ativo %}
-                                            <span class="badge badge-ativo">Ativo</span>
-                                        {% else %}
-                                            <span class="badge badge-inativo">Inativo</span>
-                                        {% endif %}
+                                        <div class="status-stack">
+                                            {% if u.ativo %}
+                                                <span class="badge badge-ativo">Ativo</span>
+                                            {% else %}
+                                                <span class="badge badge-inativo">Inativo</span>
+                                            {% endif %}
+                                            {% if u.solicitou_redefinicao %}
+                                                <span class="badge badge-warning">Redefinição solicitada</span>
+                                            {% elif u.deve_alterar_senha %}
+                                                <span class="badge badge-tratamento">Troca pendente</span>
+                                            {% endif %}
+                                        </div>
                                     </td>
                                     <td>
                                         <div class="table-actions">
                                             <a href="{{ url_for('usuarios.usuario_editar', usuario_id=u.id) }}"
-                                               class="btn btn-primary btn-sm">Editar</a>
+                                               class="btn btn-primary btn-sm">{{ 'Redefinir Senha' if u.solicitou_redefinicao else 'Editar' }}</a>
                                             <form method="POST" action="{{ url_for('usuarios.usuario_alternar_status', usuario_id=u.id) }}">
                                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                                 <button type="submit" class="btn btn-warning btn-sm">

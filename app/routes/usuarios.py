@@ -24,6 +24,7 @@ def _validate_user_form(conn: sqlite3.Connection, form, is_edit: bool = False) -
     senha = form.get('senha') or ''
     confirmar_senha = form.get('confirmar_senha') or ''
     ativo = 1 if (form.get('ativo', '1') in ('1', 'on', 'true', 'True')) else 0
+    deve_alterar_senha = 1 if (form.get('deve_alterar_senha') in ('1', 'on', 'true', 'True')) else 0
 
     form_data = {
         'nome': nome,
@@ -31,6 +32,7 @@ def _validate_user_form(conn: sqlite3.Connection, form, is_edit: bool = False) -
         'role': role,
         'ubs': ubs_raw,
         'ativo': ativo,
+        'deve_alterar_senha': deve_alterar_senha,
     }
 
     if not nome or not email:
@@ -63,6 +65,7 @@ def _validate_user_form(conn: sqlite3.Connection, form, is_edit: bool = False) -
         'ubs': ubs,
         'is_admin': 1 if role == ROLE_ADMIN_GERAL else 0,
         'ativo': ativo,
+        'deve_alterar_senha': deve_alterar_senha,
         'senha': senha,
     }
     return cleaned, form_data, None
@@ -98,10 +101,10 @@ def listar_usuarios():
         ubs_lista = listar_nomes_ubs(conn, apenas_ativas=False)
         usuarios = conn.execute(
             f'''
-            SELECT id, nome, email, role, ubs, ativo, data_criacao
+            SELECT id, nome, email, role, ubs, ativo, deve_alterar_senha, solicitou_redefinicao, data_criacao
             FROM usuarios
             {where_sql}
-            ORDER BY CASE WHEN role = 'admin_geral' THEN 0 ELSE 1 END, ubs, nome
+            ORDER BY solicitou_redefinicao DESC, CASE WHEN role = 'admin_geral' THEN 0 ELSE 1 END, ubs, nome
             ''',
             params,
         ).fetchall()
@@ -127,7 +130,7 @@ def listar_usuarios():
 def usuario_novo():
     return render_template(
         'usuario_form.html',
-        form_data={'role': ROLE_UBS_ADMIN, 'ativo': 1},
+        form_data={'role': ROLE_UBS_ADMIN, 'ativo': 1, 'deve_alterar_senha': 1},
         modo_edicao=False,
         ubs_opcoes=listar_nomes_ubs(get_db(), apenas_ativas=True),
     )
@@ -154,8 +157,8 @@ def usuario_novo_post():
 
         conn.execute(
             '''
-            INSERT INTO usuarios (nome, email, senha, is_admin, role, ubs, ativo)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO usuarios (nome, email, senha, is_admin, role, ubs, ativo, deve_alterar_senha)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ''',
             (
                 cleaned['nome'],
@@ -165,6 +168,7 @@ def usuario_novo_post():
                 cleaned['role'],
                 cleaned['ubs'],
                 cleaned['ativo'],
+                cleaned['deve_alterar_senha'],
             ),
         )
         conn.commit()
@@ -183,7 +187,11 @@ def usuario_editar(usuario_id: int):
         conn = get_db()
         ubs_ativas = listar_nomes_ubs(conn, apenas_ativas=True)
         usuario = conn.execute(
-            'SELECT id, nome, email, role, ubs, ativo FROM usuarios WHERE id = ?',
+            '''
+            SELECT id, nome, email, role, ubs, ativo, deve_alterar_senha, solicitou_redefinicao
+            FROM usuarios
+            WHERE id = ?
+            ''',
             (usuario_id,),
         ).fetchone()
     except sqlite3.Error:
@@ -201,6 +209,8 @@ def usuario_editar(usuario_id: int):
         'role': usuario['role'] or ROLE_UBS_ADMIN,
         'ubs': usuario['ubs'] or '',
         'ativo': int(usuario['ativo']),
+        'deve_alterar_senha': 1 if (usuario['deve_alterar_senha'] or usuario['solicitou_redefinicao']) else 0,
+        'solicitou_redefinicao': int(usuario['solicitou_redefinicao']),
     }
     return render_template(
         'usuario_form.html',
@@ -271,7 +281,8 @@ def usuario_editar_post(usuario_id: int):
             conn.execute(
                 '''
                 UPDATE usuarios
-                SET nome = ?, email = ?, senha = ?, is_admin = ?, role = ?, ubs = ?, ativo = ?
+                SET nome = ?, email = ?, senha = ?, is_admin = ?, role = ?, ubs = ?, ativo = ?,
+                    deve_alterar_senha = ?, solicitou_redefinicao = 0
                 WHERE id = ?
                 ''',
                 (
@@ -282,6 +293,7 @@ def usuario_editar_post(usuario_id: int):
                     cleaned['role'],
                     cleaned['ubs'],
                     cleaned['ativo'],
+                    cleaned['deve_alterar_senha'],
                     usuario_id,
                 ),
             )
@@ -289,7 +301,7 @@ def usuario_editar_post(usuario_id: int):
             conn.execute(
                 '''
                 UPDATE usuarios
-                SET nome = ?, email = ?, is_admin = ?, role = ?, ubs = ?, ativo = ?
+                SET nome = ?, email = ?, is_admin = ?, role = ?, ubs = ?, ativo = ?, deve_alterar_senha = ?
                 WHERE id = ?
                 ''',
                 (
@@ -299,6 +311,7 @@ def usuario_editar_post(usuario_id: int):
                     cleaned['role'],
                     cleaned['ubs'],
                     cleaned['ativo'],
+                    cleaned['deve_alterar_senha'],
                     usuario_id,
                 ),
             )

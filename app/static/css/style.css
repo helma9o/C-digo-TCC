@@ -1065,6 +1065,39 @@ tbody tr:last-child td {
     color: #0369a1;
 }
 
+.badge-warning {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.status-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+}
+
+.checkbox-field {
+    margin-top: 4px;
+    margin-bottom: 18px;
+}
+
+.checkbox-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.checkbox-label input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--sus-blue);
+    cursor: pointer;
+}
+
 .status-ok,
 .status-invalid {
     display: inline-flex;

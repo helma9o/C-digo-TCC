@@ -411,6 +411,154 @@ class TestWorkspacesRBAC(unittest.TestCase):
         resp_del = self.client.post(f'/ubs/{temp_id}/excluir', data={'csrf_token': csrf}, follow_redirects=True)
         self.assertIn('excluída com sucesso', resp_del.get_data(as_text=True))
 
+    def test_alteracao_e_redefinicao_de_senha_coordenador_ubs(self):
+        # Admin Geral cadastra coordenador de UBS com senha provisória e troca obrigatória no 1o login
+        self._login('geral@mirador.gov.br')
+        csrf = extract_csrf(self.client.get('/usuarios/novo').get_data(as_text=True))
+        resp_create = self.client.post(
+            '/usuarios/novo',
+            data={
+                'csrf_token': csrf,
+                'nome': 'Coordenador Ibipira',
+                'email': 'coord@mirador.gov.br',
+                'role': 'ubs_admin',
+                'ubs': 'UBS POV IBIPIRA',
+                'ativo': '1',
+                'senha': 'SenhaTemp1',
+                'confirmar_senha': 'SenhaTemp1',
+                'deve_alterar_senha': '1',
+            },
+            follow_redirects=True,
+        )
+        self.assertIn('Usuário Coordenador Ibipira cadastrado com sucesso.', resp_create.get_data(as_text=True))
+        self.assertIn('Troca pendente', resp_create.get_data(as_text=True))
+
+        # Logout do Admin Geral
+        csrf = extract_csrf(resp_create.get_data(as_text=True))
+        self.client.post('/logout', data={'csrf_token': csrf})
+
+        # Coordenador faz 1o login e é bloqueado até alterar a senha provisória
+        csrf = extract_csrf(self.client.get('/login').get_data(as_text=True))
+        resp_login = self.client.post(
+            '/login',
+            data={'csrf_token': csrf, 'username': 'coord@mirador.gov.br', 'password': 'SenhaTemp1'},
+            follow_redirects=False,
+        )
+        self.assertEqual(resp_login.status_code, 302)
+        self.assertTrue(resp_login.headers['Location'].endswith('/minha-senha'))
+
+        resp_painel_block = self.client.get('/painel', follow_redirects=False)
+        self.assertEqual(resp_painel_block.status_code, 302)
+        self.assertTrue(resp_painel_block.headers['Location'].endswith('/minha-senha'))
+
+        # Senha atual errada é rejeitada
+        csrf = extract_csrf(self.client.get('/minha-senha').get_data(as_text=True))
+        resp_bad = self.client.post(
+            '/minha-senha',
+            data={
+                'csrf_token': csrf,
+                'senha_atual': 'Errada123',
+                'nova_senha': 'NovaSenhaCoord1',
+                'confirmar_senha': 'NovaSenhaCoord1',
+            },
+        )
+        self.assertIn('Senha atual incorreta.', resp_bad.get_data(as_text=True))
+
+        # Alteração válida desbloqueia painel e workspace da UBS
+        csrf = extract_csrf(resp_bad.get_data(as_text=True))
+        resp_ok = self.client.post(
+            '/minha-senha',
+            data={
+                'csrf_token': csrf,
+                'senha_atual': 'SenhaTemp1',
+                'nova_senha': 'NovaSenhaCoord1',
+                'confirmar_senha': 'NovaSenhaCoord1',
+            },
+            follow_redirects=True,
+        )
+        self.assertIn('Senha alterada com sucesso!', resp_ok.get_data(as_text=True))
+        self.assertIn('UBS POV IBIPIRA', resp_ok.get_data(as_text=True))
+
+        # Logout e validação de login com nova senha (antiga não funciona mais)
+        csrf = extract_csrf(resp_ok.get_data(as_text=True))
+        self.client.post('/logout', data={'csrf_token': csrf})
+        resp_old = self._login('coord@mirador.gov.br', 'SenhaTemp1')
+        self.assertIn('Credenciais inválidas.', resp_old.get_data(as_text=True))
+
+        resp_new = self._login('coord@mirador.gov.br', 'NovaSenhaCoord1')
+        self.assertIn('Bem-vindo(a), Coordenador Ibipira!', resp_new.get_data(as_text=True))
+
+        # Logout e solicitação de redefinição via /esqueci-senha (incluindo e-mail inexistente)
+        csrf = extract_csrf(resp_new.get_data(as_text=True))
+        self.client.post('/logout', data={'csrf_token': csrf})
+
+        csrf = extract_csrf(self.client.get('/esqueci-senha').get_data(as_text=True))
+        resp_forgot_unknown = self.client.post(
+            '/esqueci-senha',
+            data={'csrf_token': csrf, 'email': 'naoexiste@mirador.gov.br'},
+            follow_redirects=True,
+        )
+        self.assertIn('solicitação de redefinição de senha foi enviada', resp_forgot_unknown.get_data(as_text=True))
+
+        csrf = extract_csrf(self.client.get('/esqueci-senha').get_data(as_text=True))
+        resp_forgot = self.client.post(
+            '/esqueci-senha',
+            data={'csrf_token': csrf, 'email': 'coord@mirador.gov.br'},
+            follow_redirects=True,
+        )
+        self.assertIn('solicitação de redefinição de senha foi enviada', resp_forgot.get_data(as_text=True))
+
+        # Admin Geral vê o alerta em /usuarios e define nova senha provisória
+        self._login('geral@mirador.gov.br')
+        usuarios_html = self.client.get('/usuarios').get_data(as_text=True)
+        self.assertIn('Redefinição solicitada', usuarios_html)
+        self.assertIn('Redefinir Senha', usuarios_html)
+
+        with closing(sqlite3.connect(self.db_file)) as conn:
+            coord_id = conn.execute("SELECT id FROM usuarios WHERE email = 'coord@mirador.gov.br'").fetchone()[0]
+
+        edit_page = self.client.get(f'/usuarios/{coord_id}/editar').get_data(as_text=True)
+        self.assertIn('Este usuário solicitou redefinição de senha', edit_page)
+        csrf = extract_csrf(edit_page)
+        resp_reset = self.client.post(
+            f'/usuarios/{coord_id}/editar',
+            data={
+                'csrf_token': csrf,
+                'nome': 'Coordenador Ibipira',
+                'email': 'coord@mirador.gov.br',
+                'role': 'ubs_admin',
+                'ubs': 'UBS POV IBIPIRA',
+                'ativo': '1',
+                'senha': 'TempReset9',
+                'confirmar_senha': 'TempReset9',
+                'deve_alterar_senha': '1',
+            },
+            follow_redirects=True,
+        )
+        reset_html = resp_reset.get_data(as_text=True)
+        self.assertIn('Usuário atualizado com sucesso.', reset_html)
+        self.assertNotIn('Redefinição solicitada', reset_html)
+
+        # Coordenador entra com TempReset9, redefine para SenhaFinalCoord9 e acessa painel
+        csrf = extract_csrf(reset_html)
+        self.client.post('/logout', data={'csrf_token': csrf})
+        resp_tmp = self._login('coord@mirador.gov.br', 'TempReset9')
+        self.assertIn('Alterar Senha de Acesso', resp_tmp.get_data(as_text=True))
+
+        csrf = extract_csrf(resp_tmp.get_data(as_text=True))
+        resp_final = self.client.post(
+            '/minha-senha',
+            data={
+                'csrf_token': csrf,
+                'senha_atual': 'TempReset9',
+                'nova_senha': 'SenhaFinalCoord9',
+                'confirmar_senha': 'SenhaFinalCoord9',
+            },
+            follow_redirects=True,
+        )
+        self.assertIn('Senha alterada com sucesso!', resp_final.get_data(as_text=True))
+        self.assertIn('UBS POV IBIPIRA', resp_final.get_data(as_text=True))
+
 
 if __name__ == '__main__':
     unittest.main()
