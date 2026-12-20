@@ -1,8 +1,8 @@
 {
-  "name": "digisus-mirador-desktop",
-  "productName": "DIGISUS Mirador",
+  "name": "validaaps-mirador-desktop",
+  "productName": "ValidaAPS Mirador",
   "version": "1.0.0",
-  "description": "Versão Desktop (Electron) do DIGISUS Mirador - Auditoria e Gestão SUS",
+  "description": "Versão Desktop (Electron) do ValidaAPS Mirador - Auditoria e Gestão SUS",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
@@ -13,8 +13,8 @@
     "electron-builder": "^25.1.8"
   },
   "build": {
-    "appId": "br.gov.ma.mirador.digisus",
-    "productName": "DIGISUS Mirador",
+    "appId": "br.gov.ma.mirador.validaaps",
+    "productName": "ValidaAPS Mirador",
     "directories": {
       "output": "dist"
     },

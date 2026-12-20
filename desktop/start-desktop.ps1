@@ -1,4 +1,4 @@
-﻿# Inicia a versão desktop (Electron) do DIGISUS Mirador
+﻿# Inicia a versão desktop (Electron) do ValidaAPS Mirador
 $desktopPath = Split-Path -Path $MyInvocation.MyCommand.Definition -Parent
 Set-Location $desktopPath
 

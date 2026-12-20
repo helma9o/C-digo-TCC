@@ -21,7 +21,7 @@ def build_config(test_config: dict | None = None) -> dict:
 
     config = {
         'SECRET_KEY': secret_key,
-        'DB_PATH': str(Path(os.environ.get('DIGISUS_DB_PATH', str(DEFAULT_DB_PATH)))),
+        'DB_PATH': str(Path(os.environ.get('VALIDAAPS_DB_PATH') or os.environ.get('DIGISUS_DB_PATH') or str(DEFAULT_DB_PATH))),
         'SESSION_COOKIE_HTTPONLY': True,
         'SESSION_COOKIE_SAMESITE': 'Lax',
         'SESSION_COOKIE_SECURE': os.environ.get('FLASK_SESSION_COOKIE_SECURE', '0') == '1',

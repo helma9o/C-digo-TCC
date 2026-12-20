@@ -1,4 +1,4 @@
-# DIGISUS Mirador
+# ValidaAPS Mirador
 
 Sistema web em **Python (Flask) + SQLite** desenvolvido para o gerenciamento de cadastros de pacientes, controle de produção ambulatorial e auditoria automatizada de inconsistências do **Sistema Único de Saúde (SUS)** no município de **Mirador - MA**.
 

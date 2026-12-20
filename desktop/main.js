@@ -66,8 +66,8 @@ function getFreePort() {
 
 function resolvePythonExecutable(projectRoot) {
     const candidates = [];
-    if (process.env.DIGISUS_PYTHON) {
-        candidates.push(process.env.DIGISUS_PYTHON);
+    if (process.env.VALIDAAPS_PYTHON || process.env.DIGISUS_PYTHON) {
+        candidates.push(process.env.VALIDAAPS_PYTHON || process.env.DIGISUS_PYTHON);
     }
     if (process.platform === 'win32') {
         candidates.push(
@@ -119,13 +119,13 @@ function startBackend(port) {
     const pythonCmd = resolvePythonExecutable(projectRoot);
     const dbPath = app.isPackaged
         ? path.join(app.getPath('userData'), 'banco.db')
-        : (process.env.DIGISUS_DB_PATH || path.join(projectRoot, 'banco.db'));
+        : (process.env.VALIDAAPS_DB_PATH || process.env.DIGISUS_DB_PATH || path.join(projectRoot, 'banco.db'));
 
     const env = {
         ...process.env,
         PYTHONPATH: buildPythonPath(projectRoot),
         FLASK_SECRET_KEY: process.env.FLASK_SECRET_KEY || getOrCreateSecretKey(),
-        DIGISUS_DB_PATH: dbPath,
+        VALIDAAPS_DB_PATH: dbPath,
         PYTHONUNBUFFERED: '1',
     };
 
@@ -152,7 +152,7 @@ function startBackend(port) {
         if (!isQuitting && mainWindow && !mainWindow.isDestroyed()) {
             dialog.showErrorBox(
                 'Servidor Local Encerrado',
-                `O servidor interno do DIGISUS Mirador foi encerrado inesperadamente (código ${code}).`,
+                `O servidor interno do ValidaAPS Mirador foi encerrado inesperadamente (código ${code}).`,
             );
             app.quit();
         }
@@ -297,12 +297,12 @@ function buildAppMenu() {
             label: 'Ajuda',
             submenu: [
                 {
-                    label: 'Sobre o DIGISUS Mirador',
+                    label: 'Sobre o ValidaAPS Mirador',
                     click: () => {
                         dialog.showMessageBox(mainWindow, {
                             type: 'info',
-                            title: 'Sobre o DIGISUS Mirador',
-                            message: 'DIGISUS Mirador — Versão Desktop',
+                            title: 'Sobre o ValidaAPS Mirador',
+                            message: 'ValidaAPS Mirador — Versão Desktop',
                             detail: 'Sistema de auditoria de cadastros SUS, controle por UBS e produção ambulatorial.\nExecução local com Electron + Flask + SQLite.',
                         });
                     },
@@ -320,7 +320,7 @@ function createMainWindow(port) {
         minWidth: 1024,
         minHeight: 680,
         show: false,
-        title: 'DIGISUS Mirador',
+        title: 'ValidaAPS Mirador',
         icon: path.join(__dirname, 'assets', 'icon.png'),
         webPreferences: {
             preload: path.join(__dirname, 'preload.js'),
@@ -375,7 +375,7 @@ if (gotTheLock) {
                     splashWindow.close();
                 }
                 dialog.showErrorBox(
-                    'Erro ao Iniciar o DIGISUS Mirador',
+                    'Erro ao Iniciar o ValidaAPS Mirador',
                     `Não foi possível iniciar o servidor local Flask na porta ${backendPort}.\n\nDetalhes:\n${backendStderr || 'Tempo limite esgotado.'}`,
                 );
                 stopBackend();

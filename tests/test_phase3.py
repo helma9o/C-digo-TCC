@@ -416,7 +416,7 @@ class TestPhase3Features(unittest.TestCase):
         resp = self.client.get('/painel/exportar-inconsistencias')
         self.assertEqual(resp.status_code, 200)
         self.assertIn('text/csv', resp.headers['Content-Type'])
-        self.assertIn('inconsistencias_digisus.csv', resp.headers['Content-Disposition'])
+        self.assertIn('inconsistencias_validaaps.csv', resp.headers['Content-Disposition'])
 
         raw = resp.get_data()
         self.assertTrue(raw.startswith(b'\xef\xbb\xbf'))

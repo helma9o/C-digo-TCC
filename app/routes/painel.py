@@ -224,5 +224,5 @@ def exportar_inconsistencias():
     return Response(
         conteudo.encode('utf-8'),
         mimetype='text/csv; charset=utf-8',
-        headers={'Content-Disposition': 'attachment; filename="inconsistencias_digisus.csv"'},
+        headers={'Content-Disposition': 'attachment; filename="inconsistencias_validaaps.csv"'},
     )

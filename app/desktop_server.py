@@ -5,7 +5,7 @@ from app.db import init_db
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description='Servidor local do DIGISUS Mirador Desktop.')
+    parser = argparse.ArgumentParser(description='Servidor local do ValidaAPS Mirador Desktop.')
     parser.add_argument('--host', default='127.0.0.1')
     parser.add_argument('--port', type=int, default=5055)
     args = parser.parse_args()

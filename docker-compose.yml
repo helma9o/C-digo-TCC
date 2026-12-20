@@ -3,20 +3,18 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: digisus_web
-    restart: unless-stopped
-    environment:
+    container_name: validaaps_web
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-troque-esta-chave-em-producao}
-      DIGISUS_DB_PATH: /data/banco.db
+      VALIDAAPS_DB_PATH: /data/banco.db
       FLASK_SESSION_COOKIE_SECURE: ${FLASK_SESSION_COOKIE_SECURE:-0}
     volumes:
-      - digisus_data:/data
+      - validaaps_data:/data
     expose:
       - "8000"
 
   webserver:
     image: nginx:1.25-alpine
-    container_name: digisus_webserver
+    container_name: validaaps_webserver
     restart: unless-stopped
     ports:
       - "8000:80"
@@ -26,4 +24,4 @@ services:
       - web
 
 volumes:
-  digisus_data:
+  validaaps_data:

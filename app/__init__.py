@@ -12,7 +12,7 @@ from app.validators import formatar_cartao_sus, formatar_cpf, validar_cartao_sus
 
 
 def create_app(test_config: dict | None = None) -> Flask:
-    """Application factory para o sistema DIGISUS Mirador."""
+    """Application factory para o sistema ValidaAPS Mirador."""
     logging.basicConfig(level=logging.INFO)
 
     app = Flask(__name__, template_folder='templates', static_folder='static')
