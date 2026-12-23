@@ -30,6 +30,8 @@ def gerar_cpf(base9: str) -> str:
 
 
 class TestPhase3Features(unittest.TestCase):
+    UBS_PADRAO = 'UBS PASTORA SIQUEIRA'
+
     def setUp(self):
         self.tmpdir = tempfile.TemporaryDirectory()
         self.db_file = Path(self.tmpdir.name) / 'test_phase3.db'
@@ -40,12 +42,12 @@ class TestPhase3Features(unittest.TestCase):
             'DB_PATH': str(self.db_file),
         })
         self.client = self.app.test_client()
-        self._bootstrap_and_login_admin()
+        self._bootstrap_and_login_ubs_operator()
 
     def tearDown(self):
         self.tmpdir.cleanup()
 
-    def _bootstrap_and_login_admin(self):
+    def _bootstrap_and_login_ubs_operator(self):
         resp = self.client.get('/cadastro')
         csrf = extract_csrf(resp.get_data(as_text=True))
         self.client.post(
@@ -71,6 +73,38 @@ class TestPhase3Features(unittest.TestCase):
             follow_redirects=True,
         )
 
+        # Cria operador da UBS padrão e faz login no workspace dela
+        resp = self.client.get('/usuarios/novo')
+        csrf = extract_csrf(resp.get_data(as_text=True))
+        self.client.post(
+            '/usuarios/novo',
+            data={
+                'csrf_token': csrf,
+                'nome': 'Operador Pastora',
+                'email': 'pastora@mirador.gov.br',
+                'role': 'ubs_admin',
+                'ubs': self.UBS_PADRAO,
+                'ativo': '1',
+                'senha': 'SenhaForte123!',
+                'confirmar_senha': 'SenhaForte123!',
+            },
+            follow_redirects=True,
+        )
+        csrf = extract_csrf(self.client.get('/painel').get_data(as_text=True))
+        self.client.post('/logout', data={'csrf_token': csrf})
+
+        resp = self.client.get('/login')
+        csrf = extract_csrf(resp.get_data(as_text=True))
+        self.client.post(
+            '/login',
+            data={
+                'csrf_token': csrf,
+                'username': 'pastora@mirador.gov.br',
+                'password': 'SenhaForte123!',
+            },
+            follow_redirects=True,
+        )
+
     def test_painel_busca_filtros_e_paginacao(self):
         cns_valido = gerar_cns_definitivo('12345678901')
         cpf_dup = gerar_cpf('529982247')
@@ -80,22 +114,20 @@ class TestPhase3Features(unittest.TestCase):
                 cpf = gerar_cpf(f'1000000{i:02d}')
                 cns = gerar_cns_definitivo(f'100000000{i:02d}')
                 conn.execute(
-                    'INSERT INTO pacientes (nome, cpf, cartao_sus, status) VALUES (?, ?, ?, ?)',
-                    (f'Paciente {i:02d}', cpf, cns, 'Ativo'),
+                    'INSERT INTO pacientes (nome, cpf, cartao_sus, status, ubs) VALUES (?, ?, ?, ?, ?)',
+                    (f'Paciente {i:02d}', cpf, cns, 'Ativo', self.UBS_PADRAO),
                 )
-            # Paciente inválido (CPF/CNS ruins) e status Inativo
             conn.execute(
-                'INSERT INTO pacientes (nome, cpf, cartao_sus, status) VALUES (?, ?, ?, ?)',
-                ('Zélia Inválida', '00000000000', '300000000000000', 'Inativo'),
-            )
-            # Dois pacientes com mesmo CPF (duplicado)
-            conn.execute(
-                'INSERT INTO pacientes (nome, cpf, cartao_sus, status) VALUES (?, ?, ?, ?)',
-                ('Carlos Dup Um', cpf_dup, cns_valido, 'Em tratamento'),
+                'INSERT INTO pacientes (nome, cpf, cartao_sus, status, ubs) VALUES (?, ?, ?, ?, ?)',
+                ('Zélia Inválida', '00000000000', '300000000000000', 'Inativo', self.UBS_PADRAO),
             )
             conn.execute(
-                'INSERT INTO pacientes (nome, cpf, cartao_sus, status) VALUES (?, ?, ?, ?)',
-                ('Carlos Dup Dois', cpf_dup, gerar_cns_provisorio('70000000000001'), 'Ativo'),
+                'INSERT INTO pacientes (nome, cpf, cartao_sus, status, ubs) VALUES (?, ?, ?, ?, ?)',
+                ('Carlos Dup Um', cpf_dup, cns_valido, 'Em tratamento', self.UBS_PADRAO),
+            )
+            conn.execute(
+                'INSERT INTO pacientes (nome, cpf, cartao_sus, status, ubs) VALUES (?, ?, ?, ?, ?)',
+                ('Carlos Dup Dois', cpf_dup, gerar_cns_provisorio('70000000000001'), 'Ativo', self.UBS_PADRAO),
             )
             conn.commit()
 
@@ -149,15 +181,16 @@ class TestPhase3Features(unittest.TestCase):
 
         with closing(sqlite3.connect(self.db_file)) as conn:
             conn.execute(
-                'INSERT INTO pacientes (id, nome, cpf, cartao_sus, status) VALUES (1, ?, ?, ?, ?)',
-                ('Ana Souza', cpf1, cns1, 'Ativo'),
+                'INSERT INTO pacientes (id, nome, cpf, cartao_sus, status, ubs) VALUES (1, ?, ?, ?, ?, ?)',
+                ('Ana Souza', cpf1, cns1, 'Ativo', self.UBS_PADRAO),
             )
             conn.execute(
-                'INSERT INTO pacientes (id, nome, cpf, cartao_sus, status) VALUES (2, ?, ?, ?, ?)',
-                ('Bruno Lima', cpf2, cns2, 'Ativo'),
+                'INSERT INTO pacientes (id, nome, cpf, cartao_sus, status, ubs) VALUES (2, ?, ?, ?, ?, ?)',
+                ('Bruno Lima', cpf2, cns2, 'Ativo', self.UBS_PADRAO),
             )
             conn.execute(
-                "INSERT INTO producao (paciente_id, data_atendimento, servico, quantidade) VALUES (2, '2026-12-01', 'Consulta', 1)"
+                "INSERT INTO producao (paciente_id, data_atendimento, servico, quantidade, ubs) VALUES (2, '2026-12-01', 'Consulta', 1, ?)",
+                (self.UBS_PADRAO,),
             )
             conn.commit()
 
@@ -233,12 +266,12 @@ class TestPhase3Features(unittest.TestCase):
 
         with closing(sqlite3.connect(self.db_file)) as conn:
             conn.execute(
-                'INSERT INTO pacientes (id, nome, cpf, cartao_sus, status) VALUES (1, ?, ?, ?, ?)',
-                ('Maria Oliveira', cpf1, cns1, 'Ativo'),
+                'INSERT INTO pacientes (id, nome, cpf, cartao_sus, status, ubs) VALUES (1, ?, ?, ?, ?, ?)',
+                ('Maria Oliveira', cpf1, cns1, 'Ativo', self.UBS_PADRAO),
             )
             conn.execute(
-                'INSERT INTO pacientes (id, nome, cpf, cartao_sus, status) VALUES (2, ?, ?, ?, ?)',
-                ('Pedro Santos', cpf2, cns2, 'Ativo'),
+                'INSERT INTO pacientes (id, nome, cpf, cartao_sus, status, ubs) VALUES (2, ?, ?, ?, ?, ?)',
+                ('Pedro Santos', cpf2, cns2, 'Ativo', self.UBS_PADRAO),
             )
             conn.commit()
 
@@ -254,14 +287,13 @@ class TestPhase3Features(unittest.TestCase):
                 'data_atendimento': '2026-12-01',
                 'servico': 'Consulta Clínica',
                 'quantidade': '0',
-                'ubs': 'UBS PASTORA SIQUEIRA',
                 'observacao': 'Teste',
             },
         )
         self.assertEqual(resp.status_code, 200)
         self.assertIn('maior ou igual a 1', resp.get_data(as_text=True))
 
-        # Cadastro válido
+        # Cadastro válido (vinculado automaticamente à UBS do operador)
         csrf = extract_csrf(resp.get_data(as_text=True))
         resp = self.client.post(
             '/producao/novo',
@@ -271,7 +303,6 @@ class TestPhase3Features(unittest.TestCase):
                 'data_atendimento': '2026-12-01',
                 'servico': 'Consulta Clínica',
                 'quantidade': '2',
-                'ubs': 'UBS PASTORA SIQUEIRA',
                 'observacao': 'Atendimento UBS',
             },
             follow_redirects=True,
@@ -280,7 +311,7 @@ class TestPhase3Features(unittest.TestCase):
         body = resp.get_data(as_text=True)
         self.assertIn('Registro de produção salvo com sucesso.', body)
         self.assertIn('Consulta Clínica', body)
-        self.assertIn('UBS PASTORA SIQUEIRA', body)
+        self.assertIn(self.UBS_PADRAO, body)
         self.assertNotIn('R$', body)
 
         # Duplicidade bloqueada no formulário
@@ -294,7 +325,6 @@ class TestPhase3Features(unittest.TestCase):
                 'data_atendimento': '2026-12-01',
                 'servico': 'consulta clínica',
                 'quantidade': '1',
-                'ubs': 'UBS PASTORA SIQUEIRA',
             },
         )
         self.assertIn('Já existe um registro de produção', resp.get_data(as_text=True))
@@ -308,11 +338,11 @@ class TestPhase3Features(unittest.TestCase):
         # Importação CSV: 2 válidas (CPF + CNS), 1 duplicada, 1 quantidade inválida, 1 paciente inexistente
         csv_content = '\n'.join([
             'cpf;cartao_sus;data_atendimento;servico;quantidade;ubs;observacao',
-            f'{cpf1};;2026-12-02;Exame Sangue;1;UBS MARIA JOSÉ DE CARVALHO;Coleta manhã',
-            f';{cns2};2026-12-03;Vacina Gripe;1;UBS POV IBIPIRA;Campanha',
-            f'{cpf1};;2026-12-01;Consulta Clínica;1;UBS JOSÉ MATIAS;Duplicada do form',
-            f'{cpf2};;2026-12-04;Curativo;0;UBS MAURICIO CABRAL;Qtd zero',
-            '99999999999;;2026-12-05;Raio-X;1;UBS PASTORA SIQUEIRA;Paciente desconhecido',
+            f'{cpf1};;2026-12-02;Exame Sangue;1;{self.UBS_PADRAO};Coleta manhã',
+            f';{cns2};2026-12-03;Vacina Gripe;1;;Campanha',
+            f'{cpf1};;2026-12-01;Consulta Clínica;1;{self.UBS_PADRAO};Duplicada do form',
+            f'{cpf2};;2026-12-04;Curativo;0;{self.UBS_PADRAO};Qtd zero',
+            f'99999999999;;2026-12-05;Raio-X;1;{self.UBS_PADRAO};Paciente desconhecido',
         ])
         resp_imp = self.client.get('/producao/importar')
         csrf = extract_csrf(resp_imp.get_data(as_text=True))
@@ -336,11 +366,11 @@ class TestPhase3Features(unittest.TestCase):
             total_prod = conn.execute('SELECT COUNT(*) FROM producao').fetchone()[0]
             self.assertEqual(total_prod, 3)
 
-        # Filtro por UBS e data em /producao e exclusão
-        resp_list = self.client.get('/producao?q=Vacina&ubs=UBS+POV+IBIPIRA&data_inicio=2026-12-03&data_fim=2026-12-03')
+        # Filtro em /producao e exclusão
+        resp_list = self.client.get('/producao?q=Vacina&data_inicio=2026-12-03&data_fim=2026-12-03')
         body_list = resp_list.get_data(as_text=True)
         self.assertIn('Vacina Gripe', body_list)
-        self.assertIn('UBS POV IBIPIRA', body_list)
+        self.assertIn(self.UBS_PADRAO, body_list)
         self.assertNotIn('Exame Sangue', body_list)
 
         csrf = extract_csrf(body_list)
@@ -354,41 +384,44 @@ class TestPhase3Features(unittest.TestCase):
         with closing(sqlite3.connect(self.db_file)) as conn:
             conn.execute('PRAGMA foreign_keys = OFF')
             conn.execute(
-                'INSERT INTO pacientes (id, nome, cpf, cartao_sus, status) VALUES (1, ?, ?, ?, ?)',
-                ('=CMD("calc")', '00000000000', '300000000000000', 'Ativo'),
+                'INSERT INTO pacientes (id, nome, cpf, cartao_sus, status, ubs) VALUES (1, ?, ?, ?, ?, ?)',
+                ('=CMD("calc")', '00000000000', '300000000000000', 'Ativo', self.UBS_PADRAO),
             )
             conn.execute(
-                'INSERT INTO pacientes (id, nome, cpf, cartao_sus, status) VALUES (2, ?, ?, ?, ?)',
-                ('Duplicado Um', cpf_dup, cns_val, 'Ativo'),
+                'INSERT INTO pacientes (id, nome, cpf, cartao_sus, status, ubs) VALUES (2, ?, ?, ?, ?, ?)',
+                ('Duplicado Um', cpf_dup, cns_val, 'Ativo', self.UBS_PADRAO),
             )
             conn.execute(
-                'INSERT INTO pacientes (id, nome, cpf, cartao_sus, status) VALUES (3, ?, ?, ?, ?)',
-                ('Duplicado Dois', cpf_dup, cns_val, 'Ativo'),
-            )
-            # Produção órfã, duplicada e com quantidade inválida
-            conn.execute(
-                "INSERT INTO producao (paciente_id, data_atendimento, servico, quantidade) VALUES (999, '2026-12-01', 'Vacina', 1)"
+                'INSERT INTO pacientes (id, nome, cpf, cartao_sus, status, ubs) VALUES (3, ?, ?, ?, ?, ?)',
+                ('Duplicado Dois', cpf_dup, cns_val, 'Ativo', self.UBS_PADRAO),
             )
             conn.execute(
-                "INSERT INTO producao (paciente_id, data_atendimento, servico, quantidade) VALUES (2, '2026-12-02', 'Consulta', 1)"
+                "INSERT INTO producao (paciente_id, data_atendimento, servico, quantidade, ubs) VALUES (999, '2026-12-01', 'Vacina', 1, ?)",
+                (self.UBS_PADRAO,),
             )
             conn.execute(
-                "INSERT INTO producao (paciente_id, data_atendimento, servico, quantidade) VALUES (2, '2026-12-02', 'Consulta', 1)"
+                "INSERT INTO producao (paciente_id, data_atendimento, servico, quantidade, ubs) VALUES (2, '2026-12-02', 'Consulta', 1, ?)",
+                (self.UBS_PADRAO,),
             )
             conn.execute(
-                "INSERT INTO producao (paciente_id, data_atendimento, servico, quantidade) VALUES (2, '2026-12-03', 'Exame', 0)"
+                "INSERT INTO producao (paciente_id, data_atendimento, servico, quantidade, ubs) VALUES (2, '2026-12-02', 'Consulta', 1, ?)",
+                (self.UBS_PADRAO,),
+            )
+            conn.execute(
+                "INSERT INTO producao (paciente_id, data_atendimento, servico, quantidade, ubs) VALUES (2, '2026-12-03', 'Exame', 0, ?)",
+                (self.UBS_PADRAO,),
             )
             conn.commit()
 
         resp = self.client.get('/painel/exportar-inconsistencias')
         self.assertEqual(resp.status_code, 200)
         self.assertIn('text/csv', resp.headers['Content-Type'])
-        self.assertIn('inconsistencias_digisus.csv', resp.headers['Content-Disposition'])
+        self.assertIn('inconsistencias_validaaps.csv', resp.headers['Content-Disposition'])
 
         raw = resp.get_data()
         self.assertTrue(raw.startswith(b'\xef\xbb\xbf'))
         text = raw.decode('utf-8-sig')
-        self.assertIn('Tipo;Referência ID;Paciente;Documento;Detalhes', text)
+        self.assertIn('Tipo;UBS;Referência ID;Paciente;Documento;Detalhes', text)
         self.assertIn('CPF Inválido', text)
         self.assertIn('Cartão SUS Inválido', text)
         self.assertIn('CPF Duplicado', text)
@@ -396,7 +429,6 @@ class TestPhase3Features(unittest.TestCase):
         self.assertIn('Produção Órfã', text)
         self.assertIn('Produção Duplicada', text)
         self.assertIn('Produção Quantidade Inválida', text)
-        # Neutralização de CSV injection
         self.assertIn("'=CMD(", text)
 
 

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Login - DIGISUS Mirador{% endblock %}
+{% block title %}Login - ValidaAPS Mirador{% endblock %}
 {% block body_class %}login-page{% endblock %}
 
 {% block content %}
@@ -9,12 +9,12 @@
             <div class="login-brand-stripe"></div>
 
             <div class="login-logo-wrap">
-                <img src="{{ url_for('static', filename='img/logo-digisus.svg') }}"
-                     alt="Logotipo DIGISUS Mirador - Referência SUS"
+                <img src="{{ url_for('static', filename='img/logo-validaaps.svg') }}"
+                     alt="Logotipo ValidaAPS Mirador - Referência SUS"
                      class="login-logo" />
                 <div>
                     <span class="sus-pill">SISTEMA ÚNICO DE SAÚDE • MIRADOR - MA</span>
-                    <h1 class="brand-title">DIGISUS <span>MIRADOR</span></h1>
+                    <h1 class="brand-title">ValidaAPS <span>Mirador</span></h1>
                 </div>
             </div>
 
@@ -33,7 +33,7 @@
                 </li>
                 <li>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
-                    <span>Controle e exportação de relatórios da produção</span>
+                    <span>Controle por UBS e exportação de relatórios</span>
                 </li>
             </ul>
 
@@ -86,6 +86,8 @@
                 <button type="submit" class="btn btn-primary login-submit">Entrar no Sistema</button>
             </form>
 
+            <a href="{{ url_for('auth.esqueci_senha') }}" class="aux-link">Esqueci minha senha</a>
+
             {% if is_admin or not admin_exists %}
                 <a href="{{ url_for('auth.cadastro') }}" class="aux-link">
                     {% if not admin_exists %}
@@ -97,7 +99,7 @@
             {% endif %}
 
             <div class="login-panel-footer">
-                DIGISUS Mirador • Gestão e Auditoria em Saúde
+                ValidaAPS Mirador • Gestão e Auditoria em Saúde
             </div>
         </section>
     </div>

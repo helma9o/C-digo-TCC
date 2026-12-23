@@ -15,3 +15,7 @@ __pycache__/
 
 # Configurações pessoais do editor
 .vscode/
+
+# Electron desktop (dependências e builds locais)
+desktop/node_modules/
+desktop/dist/

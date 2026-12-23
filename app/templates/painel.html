@@ -1,27 +1,82 @@
 {% extends "base.html" %}
 
-{% block title %}Painel de Produção - DIGISUS Mirador{% endblock %}
+{% block title %}Painel de Produção - ValidaAPS Mirador{% endblock %}
 
 {% block content %}
-    <div class="panel-container">
-        <div class="header">
-            <div>
-                <h2>Painel de Produção e Monitoramento</h2>
-                {% if logged_user %}
-                    <p style="margin: 4px 0 0;">Usuário logado: <strong>{{ logged_user }}</strong>{% if is_admin %} (administrador){% endif %}</p>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a href="{{ url_for('painel.painel') }}" class="topbar-brand">
+                <img src="{{ url_for('static', filename='img/logo-validaaps.svg') }}" alt="ValidaAPS Mirador" />
+                <div class="topbar-brand-text">
+                    <span class="topbar-brand-title">ValidaAPS Mirador</span>
+                    <span class="topbar-brand-sub">AUDITORIA E GESTÃO SUS</span>
+                </div>
+            </a>
+
+            <nav class="nav-links">
+                <a href="{{ url_for('painel.painel') }}" class="nav-link is-active">Painel</a>
+                <a href="{{ url_for('producao.listar_producao') }}" class="nav-link">Produção</a>
+                <a href="{{ url_for('painel.exportar_inconsistencias', ubs=active_ubs if is_admin_geral and active_ubs else None) }}"
+                   class="nav-link nav-link-export">Exportar Inconsistências (CSV)</a>
+                {% if is_admin_geral %}
+                    <a href="{{ url_for('ubs.listar_ubs_view') }}" class="nav-link">UBS</a>
+                    <a href="{{ url_for('usuarios.listar_usuarios') }}" class="nav-link">Usuários</a>
+                    <a href="{{ url_for('auth.cadastro') }}" class="nav-link">Novo Administrador</a>
                 {% endif %}
-            </div>
-            <div class="header-actions nav-links">
-                <a href="{{ url_for('painel.painel') }}">Painel</a>
-                <a href="{{ url_for('producao.listar_producao') }}">Produção</a>
-                <a href="{{ url_for('painel.exportar_inconsistencias') }}">Exportar Inconsistências (CSV)</a>
-                {% if is_admin %}
-                    <a href="{{ url_for('auth.cadastro') }}">Novo Administrador</a>
+                <a href="{{ url_for('auth.alterar_senha') }}" class="nav-link">Alterar Senha</a>
+            </nav>
+
+            <div class="topbar-user-area">
+                {% if is_ubs_admin %}
+                    <span class="workspace-pill">Workspace: {{ user_ubs }}</span>
+                {% elif is_admin_geral %}
+                    <span class="workspace-pill workspace-pill--geral">
+                        {{ 'Workspace: ' + active_ubs if active_ubs else 'Visão Geral • Todas as UBS' }}
+                    </span>
+                {% endif %}
+
+                {% if logged_user %}
+                    <span class="user-chip">
+                        Usuário logado: <strong>{{ logged_user }}</strong>{% if is_admin_geral %} (administrador){% elif is_ubs_admin %} ({{ user_ubs }}){% endif %}
+                    </span>
                 {% endif %}
                 <form method="POST" action="{{ url_for('auth.logout') }}" style="display:inline; margin:0;">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <button type="submit" class="btn-link">Sair</button>
+                    <button type="submit" class="btn-outline-danger">Sair</button>
                 </form>
+            </div>
+        </div>
+    </header>
+
+    <main class="panel-container">
+        <div class="page-hero">
+            <div>
+                <h2>
+                    {% if is_ubs_admin %}
+                        Painel — {{ user_ubs }}
+                    {% elif active_ubs %}
+                        Painel — {{ active_ubs }}
+                    {% else %}
+                        Painel de Produção e Monitoramento
+                    {% endif %}
+                </h2>
+                <p>
+                    {% if is_ubs_admin %}
+                        Workspace exclusivo da sua unidade: gerencie pacientes, produções e acompanhe inconsistências.
+                    {% else %}
+                        Acompanhamento geral somente leitura dos workspaces das UBSs e gestão de operadores do sistema.
+                    {% endif %}
+                </p>
+            </div>
+            <div class="page-hero-actions">
+                <a href="{{ url_for('painel.exportar_inconsistencias', ubs=active_ubs if is_admin_geral and active_ubs else None) }}"
+                   class="btn btn-primary btn-sm">Exportar CSV</a>
+                {% if is_ubs_admin %}
+                    <a href="{{ url_for('pacientes.paciente_novo') }}" class="btn btn-success btn-sm">+ Cadastrar novo paciente</a>
+                {% elif is_admin_geral %}
+                    <a href="{{ url_for('ubs.ubs_novo') }}" class="btn btn-success btn-sm">+ Nova UBS</a>
+                    <a href="{{ url_for('usuarios.listar_usuarios') }}" class="btn btn-secondary btn-sm">Gerenciar Usuários</a>
+                {% endif %}
             </div>
         </div>
 
@@ -37,45 +92,106 @@
             {% endif %}
         {% endwith %}
 
-        <div class="summary-grid">
-            <div class="card">
-                <h3>Pacientes</h3>
-                <p>Total: <strong>{{ total_pacientes }}</strong></p>
-                <p>CPFs inválidos: <strong>{{ invalid_cpfs|length }}</strong></p>
-                <p>Cartões SUS inválidos: <strong>{{ invalid_sus|length }}</strong></p>
+        {% if is_admin_geral %}
+            <div class="readonly-banner">
+                <span>
+                    <strong>Modo Auditoria Geral:</strong> você visualiza os dados e produções de todas as UBSs em modo somente leitura, e gerencia operadores na aba <strong>Usuários</strong>.
+                </span>
             </div>
-            <div class="card">
-                <h3>Produção</h3>
-                <p>Total de registros: <strong>{{ total_producao }}</strong></p>
-                <p>Inconsistências: <strong>{{ inconsistencias_producao|length }}</strong></p>
-                <p style="margin-bottom:0;"><a href="{{ url_for('producao.listar_producao') }}">Gerenciar produção →</a></p>
-            </div>
-            <div class="card">
-                <h3>Duplicidades</h3>
-                <p>Valores de CPF duplicados: <strong>{{ duplicate_cpfs|length }}</strong></p>
-                <p>Total de registros com CPF duplicado: <strong>{{ duplicate_cpfs_total }}</strong></p>
-                {% if duplicate_cpfs_total == 0 %}
-                    <p style="font-style:italic;">Nenhum registro de CPF duplicado encontrado.</p>
-                {% endif %}
-                <p>Registros extras de CPF duplicado: <strong>{{ duplicate_cpfs_excess }}</strong></p>
-                <p>Valores de Cartão SUS duplicados: <strong>{{ duplicate_sus|length }}</strong></p>
-                <p>Total de registros com Cartão SUS duplicado: <strong>{{ duplicate_sus_total }}</strong></p>
-                {% if duplicate_sus_total == 0 %}
-                    <p style="font-style:italic;">Nenhum registro de Cartão SUS duplicado encontrado.</p>
-                {% endif %}
-                <p>Registros extras de Cartão SUS duplicado: <strong>{{ duplicate_sus_excess }}</strong></p>
-            </div>
-        </div>
 
-        <div class="card">
-            <div style="display:flex; justify-content: space-between; align-items:center; flex-wrap: wrap; gap: 10px;">
-                <h3 style="margin:0;">Monitoramento de pacientes</h3>
-                {% if is_admin %}
+            {% if resumo_ubs %}
+                <section class="ubs-switcher-card">
+                    <p class="ubs-switcher-title">Workspaces das Unidades Básicas de Saúde (UBS)</p>
+                    <div class="ubs-switcher">
+                        <a href="{{ url_for('painel.painel') }}"
+                           class="ubs-tile {% if not active_ubs %}is-selected{% endif %}">
+                            <span class="ubs-tile-name">Todas as UBS</span>
+                            <span class="ubs-tile-meta">Visão consolidada do município</span>
+                        </a>
+                        {% for item in resumo_ubs %}
+                            <a href="{{ url_for('painel.painel', ubs=item.ubs) }}"
+                               class="ubs-tile {% if active_ubs == item.ubs %}is-selected{% endif %}">
+                                <span class="ubs-tile-name">{{ item.ubs }}</span>
+                                {% if item.endereco %}
+                                    <span class="ubs-tile-meta" style="font-size:11.5px; color:var(--text-muted);">{{ item.endereco }}</span>
+                                {% endif %}
+                                <span class="ubs-tile-meta">
+                                    {{ item.total_pacientes }} pac. • {{ item.total_producao }} prod.
+                                    {% if item.inconsistencias_producao or item.invalidos_pacientes %}
+                                        • <strong style="color:var(--danger);">{{ item.inconsistencias_producao + item.invalidos_pacientes }} alerta(s)</strong>
+                                    {% endif %}
+                                </span>
+                            </a>
+                        {% endfor %}
+                    </div>
+                </section>
+            {% endif %}
+        {% endif %}
+
+        <section class="summary-grid">
+            <article class="kpi-card">
+                <div class="kpi-card-head">
+                    <h3>Pacientes</h3>
+                    <span class="kpi-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>
+                    </span>
+                </div>
+                <div class="kpi-metrics">
+                    <p>Total: <strong>{{ total_pacientes }}</strong></p>
+                    <p>CPFs inválidos: <strong>{{ invalid_cpfs|length }}</strong></p>
+                    <p>Cartões SUS inválidos: <strong>{{ invalid_sus|length }}</strong></p>
+                </div>
+            </article>
+
+            <article class="kpi-card kpi-card--green">
+                <div class="kpi-card-head">
+                    <h3>Produção</h3>
+                    <span class="kpi-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-2 10h-4v4h-2v-4H7v-2h4V7h2v4h4v2z"/></svg>
+                    </span>
+                </div>
+                <div class="kpi-metrics">
+                    <p>Total de registros: <strong>{{ total_producao }}</strong></p>
+                    <p>Inconsistências: <strong>{{ inconsistencias_producao|length }}</strong></p>
+                </div>
+                <a href="{{ url_for('producao.listar_producao', ubs=active_ubs if is_admin_geral and active_ubs else None) }}" class="kpi-link">
+                    {{ 'Visualizar produção →' if is_admin_geral else 'Gerenciar produção →' }}
+                </a>
+            </article>
+
+            <article class="kpi-card kpi-card--amber">
+                <div class="kpi-card-head">
+                    <h3>Duplicidades</h3>
+                    <span class="kpi-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>
+                    </span>
+                </div>
+                <div class="kpi-metrics">
+                    <p>Valores de CPF duplicados: <strong>{{ duplicate_cpfs|length }}</strong></p>
+                    <p>Total de registros com CPF duplicado: <strong>{{ duplicate_cpfs_total }}</strong></p>
+                    <p>Registros extras de CPF duplicado: <strong>{{ duplicate_cpfs_excess }}</strong></p>
+                    <p>Valores de Cartão SUS duplicados: <strong>{{ duplicate_sus|length }}</strong></p>
+                    <p>Total de registros com Cartão SUS duplicado: <strong>{{ duplicate_sus_total }}</strong></p>
+                    <p>Registros extras de Cartão SUS duplicado: <strong>{{ duplicate_sus_excess }}</strong></p>
+                </div>
+                {% if duplicate_cpfs_total == 0 and duplicate_sus_total == 0 %}
+                    <p style="font-size:12.5px; color:var(--sus-green); margin:8px 0 0; font-weight:600;">Nenhuma duplicidade cadastral encontrada.</p>
+                {% endif %}
+            </article>
+        </section>
+
+        <section class="card">
+            <div class="card-head">
+                <h3>Monitoramento de pacientes</h3>
+                {% if is_ubs_admin %}
                     <a href="{{ url_for('pacientes.paciente_novo') }}" class="btn btn-success btn-sm">Cadastrar novo paciente</a>
                 {% endif %}
             </div>
 
             <form method="GET" action="{{ url_for('painel.painel') }}" class="filter-bar">
+                {% if is_admin_geral and active_ubs %}
+                    <input type="hidden" name="ubs" value="{{ active_ubs }}">
+                {% endif %}
                 <div class="filter-field">
                     <label for="q">Buscar por nome, CPF ou Cartão SUS</label>
                     <input type="text" id="q" name="q" value="{{ filtros.q }}" placeholder="Ex.: Maria ou 52998224725">
@@ -89,7 +205,7 @@
                         <option value="Em tratamento" {% if filtros.status == 'Em tratamento' %}selected{% endif %}>Em tratamento</option>
                     </select>
                 </div>
-                <div class="filter-field" style="max-width: 200px;">
+                <div class="filter-field" style="max-width: 210px;">
                     <label for="validacao">Validação</label>
                     <select id="validacao" name="validacao">
                         <option value="todos" {% if filtros.validacao == 'todos' %}selected{% endif %}>Todos</option>
@@ -100,11 +216,11 @@
                 </div>
                 <div class="filter-actions">
                     <button type="submit" class="btn btn-primary btn-sm">Filtrar</button>
-                    <a href="{{ url_for('painel.painel') }}" class="btn btn-secondary btn-sm">Limpar</a>
+                    <a href="{{ url_for('painel.painel', ubs=active_ubs if is_admin_geral and active_ubs else None) }}" class="btn btn-secondary btn-sm">Limpar</a>
                 </div>
             </form>
 
-            <p style="margin: 6px 0; font-size: 14px; color: #555;">
+            <p class="result-count">
                 Exibindo <strong>{{ pacientes|length }}</strong> de <strong>{{ filtered_total }}</strong> paciente(s)
                 {% if filtered_total != total_pacientes %}(total geral: {{ total_pacientes }}){% endif %}.
             </p>
@@ -118,9 +234,12 @@
                                 <th>Nome</th>
                                 <th>CPF</th>
                                 <th>Cartão SUS</th>
+                                {% if is_admin_geral %}
+                                    <th>UBS</th>
+                                {% endif %}
                                 <th>Status</th>
                                 <th>Validação</th>
-                                {% if is_admin %}
+                                {% if is_ubs_admin %}
                                     <th>Ações</th>
                                 {% endif %}
                             </tr>
@@ -128,10 +247,19 @@
                         <tbody>
                             {% for paciente in pacientes %}
                                 <tr>
-                                    <td>{{ paciente.id }}</td>
-                                    <td>{{ paciente.nome }}</td>
-                                    <td>{{ formatar_cpf(paciente.cpf) }}</td>
-                                    <td>{{ formatar_cartao_sus(paciente.cartao_sus) }}</td>
+                                    <td class="mono-cell">{{ paciente.id }}</td>
+                                    <td><strong>{{ paciente.nome }}</strong></td>
+                                    <td class="mono-cell">{{ formatar_cpf(paciente.cpf) }}</td>
+                                    <td class="mono-cell">{{ formatar_cartao_sus(paciente.cartao_sus) }}</td>
+                                    {% if is_admin_geral %}
+                                        <td>
+                                            {% if paciente.ubs %}
+                                                <span class="ubs-tag">{{ paciente.ubs }}</span>
+                                            {% else %}
+                                                -
+                                            {% endif %}
+                                        </td>
+                                    {% endif %}
                                     <td>
                                         {% if paciente.status == 'Ativo' %}
                                             <span class="badge badge-ativo">Ativo</span>
@@ -148,7 +276,7 @@
                                             <span class="status-invalid">Inválido</span>
                                         {% endif %}
                                     </td>
-                                    {% if is_admin %}
+                                    {% if is_ubs_admin %}
                                         <td>
                                             <div class="table-actions">
                                                 <a href="{{ url_for('pacientes.paciente_editar', paciente_id=paciente.id) }}"
@@ -179,11 +307,11 @@
                         <span>Página <strong>{{ page }}</strong> de <strong>{{ total_pages }}</strong></span>
                         <div class="pagination-links">
                             {% if page > 1 %}
-                                <a href="{{ url_for('painel.painel', page=page-1, per_page=per_page, q=filtros.q, status=filtros.status, validacao=filtros.validacao) }}"
+                                <a href="{{ url_for('painel.painel', page=page-1, per_page=per_page, q=filtros.q, status=filtros.status, validacao=filtros.validacao, ubs=active_ubs if is_admin_geral and active_ubs else None) }}"
                                    class="btn btn-secondary btn-sm">← Anterior</a>
                             {% endif %}
                             {% if page < total_pages %}
-                                <a href="{{ url_for('painel.painel', page=page+1, per_page=per_page, q=filtros.q, status=filtros.status, validacao=filtros.validacao) }}"
+                                <a href="{{ url_for('painel.painel', page=page+1, per_page=per_page, q=filtros.q, status=filtros.status, validacao=filtros.validacao, ubs=active_ubs if is_admin_geral and active_ubs else None) }}"
                                    class="btn btn-secondary btn-sm">Próxima →</a>
                             {% endif %}
                         </div>
@@ -192,59 +320,63 @@
             {% else %}
                 <div class="alert alert-warning" style="margin-top: 12px;">
                     {% if total_pacientes == 0 %}
-                        Não há pacientes cadastrados ainda.
+                        Não há pacientes cadastrados ainda neste workspace.
                     {% else %}
                         Nenhum paciente encontrado com os filtros aplicados.
                     {% endif %}
                 </div>
             {% endif %}
-        </div>
+        </section>
 
-        {% if invalid_cpfs %}
-            <div class="alert alert-danger">
-                <strong>CPFs inválidos:</strong>
-                <ul>
-                    {% for paciente in invalid_cpfs %}
-                        <li>{{ paciente.nome }} - {{ formatar_cpf(paciente.cpf) }}</li>
-                    {% endfor %}
-                </ul>
-            </div>
-        {% endif %}
+        {% if invalid_cpfs or invalid_sus or duplicate_cpfs or duplicate_sus or inconsistencias_producao %}
+            <section class="audit-grid">
+                {% if invalid_cpfs %}
+                    <div class="alert alert-danger audit-card">
+                        <strong>CPFs inválidos:</strong>
+                        <ul>
+                            {% for paciente in invalid_cpfs %}
+                                <li>{{ paciente.nome }} - {{ formatar_cpf(paciente.cpf) }}</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                {% endif %}
 
-        {% if invalid_sus %}
-            <div class="alert alert-danger">
-                <strong>Cartões SUS inválidos:</strong>
-                <ul>
-                    {% for paciente in invalid_sus %}
-                        <li>{{ paciente.nome }} - {{ formatar_cartao_sus(paciente.cartao_sus) }}</li>
-                    {% endfor %}
-                </ul>
-            </div>
-        {% endif %}
+                {% if invalid_sus %}
+                    <div class="alert alert-danger audit-card">
+                        <strong>Cartões SUS inválidos:</strong>
+                        <ul>
+                            {% for paciente in invalid_sus %}
+                                <li>{{ paciente.nome }} - {{ formatar_cartao_sus(paciente.cartao_sus) }}</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                {% endif %}
 
-        {% if duplicate_cpfs or duplicate_sus %}
-            <div class="alert alert-warning">
-                <strong>Duplicidades encontradas:</strong>
-                <ul>
-                    {% for item in duplicate_cpfs %}
-                        <li>CPF {{ formatar_cpf(item.cpf) }} aparece {{ item.qtd }} vezes</li>
-                    {% endfor %}
-                    {% for item in duplicate_sus %}
-                        <li>Cartão SUS {{ formatar_cartao_sus(item.cartao_sus) }} aparece {{ item.qtd }} vezes</li>
-                    {% endfor %}
-                </ul>
-            </div>
-        {% endif %}
+                {% if duplicate_cpfs or duplicate_sus %}
+                    <div class="alert alert-warning audit-card">
+                        <strong>Duplicidades encontradas:</strong>
+                        <ul>
+                            {% for item in duplicate_cpfs %}
+                                <li>CPF {{ formatar_cpf(item.cpf) }} aparece {{ item.qtd }} vezes</li>
+                            {% endfor %}
+                            {% for item in duplicate_sus %}
+                                <li>Cartão SUS {{ formatar_cartao_sus(item.cartao_sus) }} aparece {{ item.qtd }} vezes</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                {% endif %}
 
-        {% if inconsistencias_producao %}
-            <div class="alert alert-danger">
-                <strong>Inconsistências de produção:</strong>
-                <ul>
-                    {% for item in inconsistencias_producao %}
-                        <li>{{ item }}</li>
-                    {% endfor %}
-                </ul>
-            </div>
+                {% if inconsistencias_producao %}
+                    <div class="alert alert-danger audit-card">
+                        <strong>Inconsistências de produção:</strong>
+                        <ul>
+                            {% for item in inconsistencias_producao %}
+                                <li>{{ item }}</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                {% endif %}
+            </section>
         {% endif %}
-    </div>
+    </main>
 {% endblock %}

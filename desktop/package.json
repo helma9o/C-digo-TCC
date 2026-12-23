@@ -1,0 +1,68 @@
+{
+  "name": "validaaps-mirador-desktop",
+  "productName": "ValidaAPS Mirador",
+  "version": "1.0.0",
+  "description": "Versão Desktop (Electron) do ValidaAPS Mirador - Auditoria e Gestão SUS",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-builder --win"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "br.gov.ma.mirador.validaaps",
+    "productName": "ValidaAPS Mirador",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "splash.html",
+      "assets/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "../app",
+        "to": "backend/app",
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**"
+        ]
+      },
+      {
+        "from": "../venv/Lib/site-packages",
+        "to": "backend/site-packages",
+        "filter": [
+          "**/*",
+          "!pip/**",
+          "!pip-*",
+          "!**/__pycache__/**"
+        ]
+      },
+      {
+        "from": "../criar_banco.py",
+        "to": "backend/criar_banco.py"
+      },
+      {
+        "from": "../requirements.txt",
+        "to": "backend/requirements.txt"
+      }
+    ],
+    "win": {
+      "icon": "assets/icon.png",
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    }
+  }
+}

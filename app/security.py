@@ -8,6 +8,7 @@ import sqlite3
 from flask import abort, current_app, flash, redirect, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from app.constants import ROLE_ADMIN_GERAL, ROLE_UBS_ADMIN
 from app.db import get_db, table_exists
 
 HASH_PREFIXES = ('scrypt:', 'pbkdf2:', 'argon2:')
@@ -69,13 +70,16 @@ def protect_csrf() -> None:
 
 
 def has_admin_user() -> bool:
-    """Verifica se já existe ao menos um administrador cadastrado."""
+    """Verifica se já existe ao menos um Administrador Geral ativo cadastrado."""
     try:
         conn = get_db()
         cursor = conn.cursor()
         if not table_exists(cursor, 'usuarios'):
             return False
-        cursor.execute('SELECT 1 FROM usuarios WHERE is_admin = 1 LIMIT 1')
+        cursor.execute(
+            "SELECT 1 FROM usuarios WHERE (role = ? OR (role = '' AND is_admin = 1)) AND ativo = 1 LIMIT 1",
+            (ROLE_ADMIN_GERAL,),
+        )
         return cursor.fetchone() is not None
     except sqlite3.Error:
         logger.exception('Erro ao verificar existência de administrador.')
@@ -93,28 +97,69 @@ def login_required(view):
     return wrapped
 
 
-def admin_required(view):
-    """Exige usuário autenticado com perfil de administrador."""
+def admin_geral_required(view):
+    """Exige perfil de Administrador Geral."""
     @wraps(view)
     def wrapped(*args, **kwargs):
         if not session.get('user_id'):
-            flash('Faça login como administrador para acessar esta página.', 'warning')
+            flash('Faça login como Administrador Geral para acessar esta página.', 'warning')
             return redirect(url_for('auth.login'))
-        if not session.get('is_admin'):
-            flash('Acesso negado. Permissão de administrador necessária.', 'error')
+        if session.get('user_role') != ROLE_ADMIN_GERAL:
+            flash('Acesso restrito ao Administrador Geral.', 'error')
             return redirect(url_for('painel.painel'))
         return view(*args, **kwargs)
     return wrapped
 
 
-def admin_or_bootstrap_required(view):
-    """Permite cadastro livre apenas quando ainda não há nenhum administrador cadastrado."""
+def ubs_admin_required(view):
+    """Exige perfil de Administrador/Operador de UBS com workspace vinculado."""
     @wraps(view)
     def wrapped(*args, **kwargs):
-        if has_admin_user() and not session.get('is_admin'):
-            flash('Acesso negado. Faça login como administrador.', 'error')
+        if not session.get('user_id'):
+            flash('Faça login com um operador de UBS para acessar esta página.', 'warning')
+            return redirect(url_for('auth.login'))
+        role = session.get('user_role')
+        if role == ROLE_ADMIN_GERAL:
+            flash(
+                'O Administrador Geral possui acesso somente leitura às produções e cadastros das UBS.',
+                'warning',
+            )
+            return redirect(url_for('painel.painel'))
+        if role != ROLE_UBS_ADMIN or not session.get('user_ubs'):
+            flash('Acesso negado. Usuário sem workspace de UBS vinculado.', 'error')
+            return redirect(url_for('painel.painel'))
+        return view(*args, **kwargs)
+    return wrapped
+
+
+admin_required = admin_geral_required
+
+
+def admin_or_bootstrap_required(view):
+    """Permite cadastro livre apenas quando ainda não há nenhum Administrador Geral cadastrado."""
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if has_admin_user() and session.get('user_role') != ROLE_ADMIN_GERAL:
+            flash('Acesso negado. Faça login como Administrador Geral.', 'error')
             if session.get('user_id'):
                 return redirect(url_for('painel.painel'))
             return redirect(url_for('auth.login'))
         return view(*args, **kwargs)
     return wrapped
+
+
+def enforce_password_change():
+    """Redireciona usuários com troca obrigatória pendente para a alteração de senha."""
+    if not session.get('user_id') or not session.get('must_change_password'):
+        return None
+    allowed_endpoints = {
+        'auth.alterar_senha',
+        'auth.alterar_senha_post',
+        'auth.logout',
+        'static',
+    }
+    if request.endpoint in allowed_endpoints:
+        return None
+    if request.method == 'GET':
+        flash('Por segurança, altere sua senha provisória antes de continuar.', 'warning')
+    return redirect(url_for('auth.alterar_senha'))

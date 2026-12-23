@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+
+{% block title %}{{ 'Editar Usuário' if modo_edicao else 'Novo Operador / Usuário' }} - ValidaAPS Mirador{% endblock %}
+{% block body_class %}form-page{% endblock %}
+
+{% block content %}
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a href="{{ url_for('painel.painel') }}" class="topbar-brand">
+                <img src="{{ url_for('static', filename='img/logo-validaaps.svg') }}" alt="ValidaAPS Mirador" />
+                <div class="topbar-brand-text">
+                    <span class="topbar-brand-title">ValidaAPS Mirador</span>
+                    <span class="topbar-brand-sub">AUDITORIA E GESTÃO SUS</span>
+                </div>
+            </a>
+
+            <nav class="nav-links">
+                <a href="{{ url_for('painel.painel') }}" class="nav-link">Painel</a>
+                <a href="{{ url_for('producao.listar_producao') }}" class="nav-link">Produção</a>
+                <a href="{{ url_for('ubs.listar_ubs_view') }}" class="nav-link">UBS</a>
+                <a href="{{ url_for('usuarios.listar_usuarios') }}" class="nav-link is-active">Usuários</a>
+            </nav>
+
+            <div class="topbar-user-area">
+                <span class="workspace-pill workspace-pill--geral">Administração Geral</span>
+                {% if logged_user %}
+                    <span class="user-chip">
+                        Usuário logado: <strong>{{ logged_user }}</strong>
+                    </span>
+                {% endif %}
+            </div>
+        </div>
+    </header>
+
+    <div class="form-page-wrap">
+        <div class="form-card">
+            <h2>{{ 'Editar Usuário' if modo_edicao else 'Cadastrar Novo Operador / Usuário' }}</h2>
+            <p class="form-subtitle">Defina o perfil e o workspace da UBS que o usuário poderá gerenciar.</p>
+
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    <div class="flash-container">
+                        {% for category, message in messages %}
+                            <div class="alert alert-{{ category if category in ['success', 'error', 'warning', 'info'] else 'error' }}">
+                                {{ message }}
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            {% endwith %}
+
+            {% set role_atual = form_data.get('role', 'ubs_admin') if form_data else 'ubs_admin' %}
+            {% set ubs_atual = form_data.get('ubs', '') if form_data else '' %}
+            {% set ativo_atual = form_data.get('ativo', 1) if form_data else 1 %}
+            {% set deve_alterar_atual = form_data.get('deve_alterar_senha', 0) if form_data else 0 %}
+            {% set solicitou_redefinicao_atual = form_data.get('solicitou_redefinicao', 0) if form_data else 0 %}
+            {% set action_url = url_for('usuarios.usuario_editar_post', usuario_id=usuario_id) if modo_edicao else url_for('usuarios.usuario_novo_post') %}
+
+            {% if modo_edicao and solicitou_redefinicao_atual %}
+                <div class="alert alert-warning">
+                    Este usuário solicitou redefinição de senha na tela de login. Defina uma nova senha provisória abaixo para liberar o acesso.
+                </div>
+            {% endif %}
+
+            <form method="POST" action="{{ action_url }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                <div class="form-group">
+                    <label for="nome">Nome completo</label>
+                    <input type="text" id="nome" name="nome" required
+                           value="{{ form_data.get('nome', '') if form_data else '' }}"
+                           placeholder="Nome do operador ou administrador">
+                </div>
+
+                <div class="form-group">
+                    <label for="email">Email (Login)</label>
+                    <input type="email" id="email" name="email" required
+                           value="{{ form_data.get('email', '') if form_data else '' }}"
+                           placeholder="operador@mirador.gov.br">
+                </div>
+
+                <div class="form-grid-2">
+                    <div class="form-group">
+                        <label for="role">Perfil de Acesso</label>
+                        <select id="role" name="role">
+                            <option value="ubs_admin" {% if role_atual == 'ubs_admin' %}selected{% endif %}>Administrador de UBS (Operador)</option>
+                            <option value="admin_geral" {% if role_atual == 'admin_geral' %}selected{% endif %}>Administrador Geral</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="ativo">Status da Conta</label>
+                        <select id="ativo" name="ativo">
+                            <option value="1" {% if ativo_atual %}selected{% endif %}>Ativo</option>
+                            <option value="0" {% if not ativo_atual %}selected{% endif %}>Inativo</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-group" id="ubsGroup">
+                    <label for="ubs">UBS (Workspace)</label>
+                    <select id="ubs" name="ubs">
+                        <option value="">Selecione a UBS do operador...</option>
+                        {% for u in ubs_opcoes %}
+                            <option value="{{ u }}" {% if ubs_atual == u %}selected{% endif %}>{{ u }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="form-grid-2">
+                    <div class="form-group">
+                        <label for="senha">{{ 'Nova Senha (opcional)' if modo_edicao else 'Senha' }}</label>
+                        <input type="password" id="senha" name="senha"
+                               {% if not modo_edicao %}required{% endif %}
+                               minlength="8" placeholder="Mínimo 8 caracteres" autocomplete="new-password">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="confirmar_senha">{{ 'Confirmar Nova Senha' if modo_edicao else 'Confirmar Senha' }}</label>
+                        <input type="password" id="confirmar_senha" name="confirmar_senha"
+                               {% if not modo_edicao %}required{% endif %}
+                               minlength="8" placeholder="Repita a senha" autocomplete="new-password">
+                    </div>
+                </div>
+
+                <div class="form-group checkbox-field">
+                    <label class="checkbox-label" for="deve_alterar_senha">
+                        <input type="checkbox" id="deve_alterar_senha" name="deve_alterar_senha" value="1"
+                               {% if deve_alterar_atual %}checked{% endif %}>
+                        <span>Exigir que o usuário altere a senha no próximo login</span>
+                    </label>
+                </div>
+
+                <button type="submit" class="btn btn-success">
+                    {{ 'Atualizar Usuário' if modo_edicao else 'Cadastrar Usuário' }}
+                </button>
+            </form>
+
+            <a href="{{ url_for('usuarios.listar_usuarios') }}" class="back-link">← Voltar para Usuários</a>
+        </div>
+    </div>
+{% endblock %}
+
+{% block extra_js %}
+    <script>
+        function syncUbsVisibility() {
+            const role = document.getElementById('role').value;
+            const ubsGroup = document.getElementById('ubsGroup');
+            const ubsSelect = document.getElementById('ubs');
+            if (role === 'admin_geral') {
+                ubsGroup.style.display = 'none';
+                ubsSelect.required = false;
+            } else {
+                ubsGroup.style.display = 'block';
+                ubsSelect.required = true;
+            }
+        }
+        document.getElementById('role').addEventListener('change', syncUbsVisibility);
+        syncUbsVisibility();
+    </script>
+{% endblock %}

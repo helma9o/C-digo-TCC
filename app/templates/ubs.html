@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+
+{% block title %}Gerenciar UBS - ValidaAPS Mirador{% endblock %}
+
+{% block content %}
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a href="{{ url_for('painel.painel') }}" class="topbar-brand">
+                <img src="{{ url_for('static', filename='img/logo-validaaps.svg') }}" alt="ValidaAPS Mirador" />
+                <div class="topbar-brand-text">
+                    <span class="topbar-brand-title">ValidaAPS Mirador</span>
+                    <span class="topbar-brand-sub">AUDITORIA E GESTÃO SUS</span>
+                </div>
+            </a>
+
+            <nav class="nav-links">
+                <a href="{{ url_for('painel.painel') }}" class="nav-link">Painel</a>
+                <a href="{{ url_for('producao.listar_producao') }}" class="nav-link">Produção</a>
+                <a href="{{ url_for('ubs.listar_ubs_view') }}" class="nav-link is-active">UBS</a>
+                <a href="{{ url_for('usuarios.listar_usuarios') }}" class="nav-link">Usuários</a>
+                <a href="{{ url_for('auth.cadastro') }}" class="nav-link">Novo Administrador</a>
+                <a href="{{ url_for('auth.alterar_senha') }}" class="nav-link">Alterar Senha</a>
+            </nav>
+
+            <div class="topbar-user-area">
+                <span class="workspace-pill workspace-pill--geral">Administração Geral</span>
+                {% if logged_user %}
+                    <span class="user-chip">
+                        Usuário logado: <strong>{{ logged_user }}</strong> (administrador)
+                    </span>
+                {% endif %}
+                <form method="POST" action="{{ url_for('auth.logout') }}" style="display:inline; margin:0;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn-outline-danger">Sair</button>
+                </form>
+            </div>
+        </div>
+    </header>
+
+    <main class="panel-container">
+        <div class="page-hero">
+            <div>
+                <h2>Unidades Básicas de Saúde (UBS)</h2>
+                <p>Cadastre novas UBSs com nome e endereço para criar novos workspaces e vincular operadores.</p>
+            </div>
+            <div class="page-hero-actions">
+                <a href="{{ url_for('ubs.ubs_novo') }}" class="btn btn-success btn-sm">+ Nova UBS</a>
+            </div>
+        </div>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                <div class="flash-container">
+                    {% for category, message in messages %}
+                        <div class="alert alert-{{ category if category in ['success', 'error', 'warning', 'info'] else 'info' }}">
+                            {{ message }}
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        {% endwith %}
+
+        <section class="card">
+            <div class="card-head">
+                <h3>Unidades cadastradas</h3>
+            </div>
+
+            <form method="GET" action="{{ url_for('ubs.listar_ubs_view') }}" class="filter-bar">
+                <div class="filter-field">
+                    <label for="q">Buscar por nome ou endereço</label>
+                    <input type="text" id="q" name="q" value="{{ filtros.q }}" placeholder="Ex.: Pastora Siqueira ou Centro">
+                </div>
+                <div class="filter-actions">
+                    <button type="submit" class="btn btn-primary btn-sm">Filtrar</button>
+                    <a href="{{ url_for('ubs.listar_ubs_view') }}" class="btn btn-secondary btn-sm">Limpar</a>
+                </div>
+            </form>
+
+            <p class="result-count">Total encontrado: <strong>{{ unidades|length }}</strong> unidade(s).</p>
+
+            {% if unidades %}
+                <div class="table-wrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Nome da UBS</th>
+                                <th>Endereço</th>
+                                <th>Operadores</th>
+                                <th>Pacientes</th>
+                                <th>Produções</th>
+                                <th>Status</th>
+                                <th>Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for u in unidades %}
+                                <tr>
+                                    <td class="mono-cell">{{ u.id }}</td>
+                                    <td><span class="ubs-tag">{{ u.nome }}</span></td>
+                                    <td>{{ u.endereco if u.endereco else 'Não informado' }}</td>
+                                    <td class="mono-cell">{{ u.total_operadores }}</td>
+                                    <td class="mono-cell">{{ u.total_pacientes }}</td>
+                                    <td class="mono-cell">{{ u.total_producoes }}</td>
+                                    <td>
+                                        {% if u.ativo %}
+                                            <span class="badge badge-ativo">Ativa</span>
+                                        {% else %}
+                                            <span class="badge badge-inativo">Inativa</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <div class="table-actions">
+                                            <a href="{{ url_for('painel.painel', ubs=u.nome) }}"
+                                               class="btn btn-secondary btn-sm">Workspace</a>
+                                            <a href="{{ url_for('ubs.ubs_editar', ubs_id=u.id) }}"
+                                               class="btn btn-primary btn-sm">Editar</a>
+                                            <form method="POST" action="{{ url_for('ubs.ubs_alternar_status', ubs_id=u.id) }}">
+                                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                                <button type="submit" class="btn btn-warning btn-sm">
+                                                    {{ 'Inativar' if u.ativo else 'Ativar' }}
+                                                </button>
+                                            </form>
+                                            <form method="POST"
+                                                  action="{{ url_for('ubs.ubs_excluir', ubs_id=u.id) }}"
+                                                  onsubmit="return confirm('Confirma excluir esta UBS?');">
+                                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                                <button type="submit" class="btn btn-danger btn-sm">Excluir</button>
+                                            </form>
+                                        </div>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="alert alert-warning" style="margin-top: 12px;">Nenhuma UBS encontrada.</div>
+            {% endif %}
+        </section>
+    </main>
+{% endblock %}

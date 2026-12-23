@@ -5,31 +5,15 @@ import logging
 import math
 import sqlite3
 
-from flask import Blueprint, Response, flash, redirect, render_template, request, url_for
+from flask import Blueprint, Response, flash, redirect, render_template, request, session, url_for
 
-from app.db import get_db, table_exists
-from app.security import admin_required, login_required
+from app.constants import ROLE_UBS_ADMIN, UBS_OPCOES
+from app.db import get_db, listar_nomes_ubs, resolver_ubs_valida, table_exists
+from app.security import login_required, ubs_admin_required
 from app.validators import normalize_digits
 
 bp = Blueprint('producao', __name__)
 logger = logging.getLogger(__name__)
-
-UBS_OPCOES = (
-    'UBS PASTORA SIQUEIRA',
-    'UBS MARIA JOSÉ DE CARVALHO',
-    'UBS POV IBIPIRA',
-    'UBS JOSÉ MATIAS',
-    'UBS MAURICIO CABRAL',
-)
-
-_UBS_MAP = {' '.join(nome.split()).upper(): nome for nome in UBS_OPCOES}
-
-
-def _normalizar_ubs(raw: str | None) -> str | None:
-    if not raw:
-        return None
-    chave = ' '.join(raw.split()).upper()
-    return _UBS_MAP.get(chave)
 
 
 def _parse_positive_int(raw: str | None, default: int, max_value: int | None = None) -> int:
@@ -54,18 +38,26 @@ def _is_valid_date(date_str: str | None) -> bool:
         return False
 
 
-def _load_pacientes_options(conn: sqlite3.Connection) -> list:
+def _load_pacientes_options(conn: sqlite3.Connection, ubs: str) -> list:
     if not table_exists(conn.cursor(), 'pacientes'):
         return []
-    return conn.execute('SELECT id, nome, cpf, cartao_sus FROM pacientes ORDER BY nome').fetchall()
+    return conn.execute(
+        'SELECT id, nome, cpf, cartao_sus FROM pacientes WHERE ubs = ? ORDER BY nome',
+        (ubs,),
+    ).fetchall()
 
 
 @bp.route('/producao')
 @login_required
 def listar_producao():
     q = (request.args.get('q') or '').strip()
-    ubs_raw = (request.args.get('ubs') or '').strip()
-    ubs_filter = _normalizar_ubs(ubs_raw) or ubs_raw
+    conn = get_db()
+    if session.get('user_role') == ROLE_UBS_ADMIN:
+        ubs_filter = session.get('user_ubs') or ''
+    else:
+        ubs_raw = (request.args.get('ubs') or '').strip()
+        ubs_filter = resolver_ubs_valida(conn, ubs_raw, apenas_ativas=False) or ''
+
     data_inicio = (request.args.get('data_inicio') or '').strip()
     data_fim = (request.args.get('data_fim') or '').strip()
     per_page = _parse_positive_int(request.args.get('per_page'), default=20, max_value=100)
@@ -74,9 +66,10 @@ def listar_producao():
     registros = []
     total_registros = 0
     total_pages = 1
+    ubs_lista = list(UBS_OPCOES)
 
     try:
-        conn = get_db()
+        ubs_lista = listar_nomes_ubs(conn, apenas_ativas=False)
         if table_exists(conn.cursor(), 'producao'):
             where_clauses = []
             params: list = []
@@ -152,7 +145,7 @@ def listar_producao():
         page=page,
         per_page=per_page,
         total_pages=total_pages,
-        ubs_opcoes=UBS_OPCOES,
+        ubs_opcoes=ubs_lista,
         filtros={
             'q': q,
             'ubs': ubs_filter,
@@ -163,29 +156,30 @@ def listar_producao():
 
 
 @bp.route('/producao/novo', methods=['GET'])
-@admin_required
+@ubs_admin_required
 def producao_novo():
+    user_ubs = session['user_ubs']
     conn = get_db()
-    pacientes = _load_pacientes_options(conn)
+    pacientes = _load_pacientes_options(conn, user_ubs)
     return render_template(
         'cadastrar_producao.html',
         pacientes=pacientes,
         ubs_opcoes=UBS_OPCOES,
-        form_data={},
+        form_data={'ubs': user_ubs},
     )
 
 
 @bp.route('/producao/novo', methods=['POST'])
-@admin_required
+@ubs_admin_required
 def producao_novo_post():
+    user_ubs = session['user_ubs']
     conn = get_db()
-    pacientes = _load_pacientes_options(conn)
+    pacientes = _load_pacientes_options(conn, user_ubs)
 
     paciente_id_raw = (request.form.get('paciente_id') or '').strip()
     data_atendimento = (request.form.get('data_atendimento') or '').strip()
     servico = (request.form.get('servico') or '').strip()
     quantidade_raw = (request.form.get('quantidade') or '').strip()
-    ubs_raw = (request.form.get('ubs') or '').strip()
     observacao = (request.form.get('observacao') or '').strip() or None
 
     form_data = {
@@ -193,7 +187,7 @@ def producao_novo_post():
         'data_atendimento': data_atendimento,
         'servico': servico,
         'quantidade': quantidade_raw or '1',
-        'ubs': ubs_raw,
+        'ubs': user_ubs,
         'observacao': observacao or '',
     }
 
@@ -219,18 +213,17 @@ def producao_novo_post():
         flash('A quantidade deve ser um número inteiro maior ou igual a 1.', 'error')
         return render_template('cadastrar_producao.html', pacientes=pacientes, ubs_opcoes=UBS_OPCOES, form_data=form_data)
 
-    ubs = _normalizar_ubs(ubs_raw)
-    if ubs is None:
-        flash('Selecione uma UBS válida.', 'error')
-        return render_template('cadastrar_producao.html', pacientes=pacientes, ubs_opcoes=UBS_OPCOES, form_data=form_data)
-
     try:
-        paciente_existe = conn.execute(
-            'SELECT id FROM pacientes WHERE id = ?',
+        paciente = conn.execute(
+            'SELECT id, ubs FROM pacientes WHERE id = ?',
             (paciente_id,),
         ).fetchone()
-        if not paciente_existe:
+        if not paciente:
             flash('Paciente selecionado não encontrado.', 'error')
+            return render_template('cadastrar_producao.html', pacientes=pacientes, ubs_opcoes=UBS_OPCOES, form_data=form_data)
+
+        if paciente['ubs'] != user_ubs:
+            flash('Acesso negado: este paciente pertence a outra UBS.', 'error')
             return render_template('cadastrar_producao.html', pacientes=pacientes, ubs_opcoes=UBS_OPCOES, form_data=form_data)
 
         duplicado = conn.execute(
@@ -250,7 +243,7 @@ def producao_novo_post():
             INSERT INTO producao (paciente_id, data_atendimento, servico, quantidade, ubs, observacao)
             VALUES (?, ?, ?, ?, ?, ?)
             ''',
-            (paciente_id, data_atendimento, servico, quantidade, ubs, observacao),
+            (paciente_id, data_atendimento, servico, quantidade, user_ubs, observacao),
         )
         conn.commit()
         flash('Registro de produção salvo com sucesso.', 'success')
@@ -263,16 +256,24 @@ def producao_novo_post():
 
 
 @bp.route('/producao/<int:producao_id>/excluir', methods=['POST'])
-@admin_required
+@ubs_admin_required
 def producao_excluir(producao_id: int):
+    user_ubs = session['user_ubs']
     try:
         conn = get_db()
-        registro = conn.execute('SELECT id FROM producao WHERE id = ?', (producao_id,)).fetchone()
+        registro = conn.execute(
+            'SELECT id, ubs FROM producao WHERE id = ?',
+            (producao_id,),
+        ).fetchone()
         if not registro:
             flash('Registro de produção não encontrado.', 'error')
             return redirect(url_for('producao.listar_producao'))
 
-        conn.execute('DELETE FROM producao WHERE id = ?', (producao_id,))
+        if registro['ubs'] != user_ubs:
+            flash('Acesso negado: este registro pertence a outra UBS.', 'error')
+            return redirect(url_for('producao.listar_producao'))
+
+        conn.execute('DELETE FROM producao WHERE id = ? AND ubs = ?', (producao_id, user_ubs))
         conn.commit()
         flash('Registro de produção excluído com sucesso.', 'success')
     except sqlite3.Error:
@@ -285,6 +286,7 @@ def producao_excluir(producao_id: int):
 @bp.route('/producao/modelo-csv')
 @login_required
 def modelo_csv():
+    ubs_exemplo = session.get('user_ubs') or UBS_OPCOES[0]
     output = io.StringIO()
     writer = csv.writer(output, delimiter=';', lineterminator='\n')
     writer.writerow(['cpf', 'cartao_sus', 'data_atendimento', 'servico', 'quantidade', 'ubs', 'observacao'])
@@ -294,7 +296,7 @@ def modelo_csv():
         '2026-12-01',
         'Consulta Médica em Atenção Básica',
         '1',
-        'UBS PASTORA SIQUEIRA',
+        ubs_exemplo,
         'Exemplo de linha para importação',
     ])
     conteudo = '\ufeff' + output.getvalue()
@@ -322,14 +324,15 @@ def _detect_delimiter(text: str) -> str:
 
 
 @bp.route('/producao/importar', methods=['GET'])
-@admin_required
+@ubs_admin_required
 def producao_importar():
     return render_template('importar_producao.html', relatorio=None, ubs_opcoes=UBS_OPCOES)
 
 
 @bp.route('/producao/importar', methods=['POST'])
-@admin_required
+@ubs_admin_required
 def producao_importar_post():
+    user_ubs = session['user_ubs']
     arquivo = request.files.get('arquivo')
     if not arquivo or not arquivo.filename:
         flash('Selecione um arquivo CSV para importar.', 'error')
@@ -365,7 +368,10 @@ def producao_importar_post():
         return render_template('importar_producao.html', relatorio=None, ubs_opcoes=UBS_OPCOES)
 
     conn = get_db()
-    pacientes_rows = conn.execute('SELECT id, cpf, cartao_sus FROM pacientes').fetchall()
+    pacientes_rows = conn.execute(
+        'SELECT id, cpf, cartao_sus FROM pacientes WHERE ubs = ?',
+        (user_ubs,),
+    ).fetchall()
     by_id = {row['id']: row['id'] for row in pacientes_rows}
     by_cpf = {normalize_digits(row['cpf']): row['id'] for row in pacientes_rows if normalize_digits(row['cpf'])}
     by_sus = {normalize_digits(row['cartao_sus']): row['id'] for row in pacientes_rows if normalize_digits(row['cartao_sus'])}
@@ -391,6 +397,19 @@ def producao_importar_post():
             continue
         total_lidas += 1
 
+        ubs_raw = _cell(row, 'ubs')
+        if ubs_raw:
+            ubs_csv = resolver_ubs_valida(conn, ubs_raw, apenas_ativas=False)
+            if ubs_csv is None:
+                erros.append({'linha': line_number, 'motivo': f'UBS não reconhecida ({ubs_raw}).'})
+                continue
+            if ubs_csv != user_ubs:
+                erros.append({
+                    'linha': line_number,
+                    'motivo': f'Linha pertence à {ubs_csv}, diferente do seu workspace ({user_ubs}).',
+                })
+                continue
+
         paciente_id = None
         pid_raw = _cell(row, 'paciente_id')
         cpf_raw = normalize_digits(_cell(row, 'cpf'))
@@ -408,7 +427,10 @@ def producao_importar_post():
             paciente_id = by_sus.get(sus_raw)
 
         if paciente_id is None:
-            erros.append({'linha': line_number, 'motivo': 'Paciente não encontrado por CPF, Cartão SUS ou ID.'})
+            erros.append({
+                'linha': line_number,
+                'motivo': f'Paciente não encontrado no workspace {user_ubs} por CPF, Cartão SUS ou ID.',
+            })
             continue
 
         data_atendimento = _cell(row, 'data_atendimento')
@@ -430,15 +452,6 @@ def producao_importar_post():
             erros.append({'linha': line_number, 'motivo': f'Quantidade inválida ({qtd_raw}).'})
             continue
 
-        ubs_raw = _cell(row, 'ubs')
-        if ubs_raw:
-            ubs = _normalizar_ubs(ubs_raw)
-            if ubs is None:
-                erros.append({'linha': line_number, 'motivo': f'UBS não reconhecida ({ubs_raw}).'})
-                continue
-        else:
-            ubs = ''
-
         observacao = _cell(row, 'observacao') or None
 
         chave = (paciente_id, data_atendimento, servico.lower())
@@ -450,7 +463,7 @@ def producao_importar_post():
             continue
 
         existing_keys.add(chave)
-        linhas_para_inserir.append((paciente_id, data_atendimento, servico, quantidade, ubs, observacao))
+        linhas_para_inserir.append((paciente_id, data_atendimento, servico, quantidade, user_ubs, observacao))
         importadas += 1
 
     try:

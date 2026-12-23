@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+
+{% block title %}Administração de Usuários - ValidaAPS Mirador{% endblock %}
+
+{% block content %}
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a href="{{ url_for('painel.painel') }}" class="topbar-brand">
+                <img src="{{ url_for('static', filename='img/logo-validaaps.svg') }}" alt="ValidaAPS Mirador" />
+                <div class="topbar-brand-text">
+                    <span class="topbar-brand-title">ValidaAPS Mirador</span>
+                    <span class="topbar-brand-sub">AUDITORIA E GESTÃO SUS</span>
+                </div>
+            </a>
+
+            <nav class="nav-links">
+                <a href="{{ url_for('painel.painel') }}" class="nav-link">Painel</a>
+                <a href="{{ url_for('producao.listar_producao') }}" class="nav-link">Produção</a>
+                <a href="{{ url_for('ubs.listar_ubs_view') }}" class="nav-link">UBS</a>
+                <a href="{{ url_for('usuarios.listar_usuarios') }}" class="nav-link is-active">Usuários</a>
+                <a href="{{ url_for('auth.cadastro') }}" class="nav-link">Novo Administrador</a>
+                <a href="{{ url_for('auth.alterar_senha') }}" class="nav-link">Alterar Senha</a>
+            </nav>
+
+            <div class="topbar-user-area">
+                <span class="workspace-pill workspace-pill--geral">Administração Geral</span>
+                {% if logged_user %}
+                    <span class="user-chip">
+                        Usuário logado: <strong>{{ logged_user }}</strong> (administrador)
+                    </span>
+                {% endif %}
+                <form method="POST" action="{{ url_for('auth.logout') }}" style="display:inline; margin:0;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn-outline-danger">Sair</button>
+                </form>
+            </div>
+        </div>
+    </header>
+
+    <main class="panel-container">
+        <div class="page-hero">
+            <div>
+                <h2>Administração de Usuários e Operadores</h2>
+                <p>Cadastre operadores por UBS (acesso exclusivo ao seu workspace) e gerencie administradores do sistema.</p>
+            </div>
+            <div class="page-hero-actions">
+                <a href="{{ url_for('usuarios.usuario_novo') }}" class="btn btn-success btn-sm">+ Novo Operador / Usuário</a>
+            </div>
+        </div>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                <div class="flash-container">
+                    {% for category, message in messages %}
+                        <div class="alert alert-{{ category if category in ['success', 'error', 'warning', 'info'] else 'info' }}">
+                            {{ message }}
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        {% endwith %}
+
+        <section class="card">
+            <div class="card-head">
+                <h3>Usuários cadastrados</h3>
+            </div>
+
+            <form method="GET" action="{{ url_for('usuarios.listar_usuarios') }}" class="filter-bar">
+                <div class="filter-field">
+                    <label for="q">Buscar por nome ou email</label>
+                    <input type="text" id="q" name="q" value="{{ filtros.q }}" placeholder="Ex.: Maria ou operador@mirador.gov.br">
+                </div>
+                <div class="filter-field" style="max-width: 210px;">
+                    <label for="role">Perfil</label>
+                    <select id="role" name="role">
+                        <option value="" {% if not filtros.role %}selected{% endif %}>Todos</option>
+                        <option value="ubs_admin" {% if filtros.role == 'ubs_admin' %}selected{% endif %}>Administrador de UBS</option>
+                        <option value="admin_geral" {% if filtros.role == 'admin_geral' %}selected{% endif %}>Administrador Geral</option>
+                    </select>
+                </div>
+                <div class="filter-field" style="max-width: 230px;">
+                    <label for="ubs">UBS</label>
+                    <select id="ubs" name="ubs">
+                        <option value="" {% if not filtros.ubs %}selected{% endif %}>Todas as UBS</option>
+                        {% for u in ubs_opcoes %}
+                            <option value="{{ u }}" {% if filtros.ubs == u %}selected{% endif %}>{{ u }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="filter-actions">
+                    <button type="submit" class="btn btn-primary btn-sm">Filtrar</button>
+                    <a href="{{ url_for('usuarios.listar_usuarios') }}" class="btn btn-secondary btn-sm">Limpar</a>
+                </div>
+            </form>
+
+            <p class="result-count">Total encontrado: <strong>{{ usuarios|length }}</strong> usuário(s).</p>
+
+            {% if usuarios %}
+                <div class="table-wrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Nome</th>
+                                <th>Email</th>
+                                <th>Perfil</th>
+                                <th>Workspace (UBS)</th>
+                                <th>Status</th>
+                                <th>Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for u in usuarios %}
+                                <tr>
+                                    <td class="mono-cell">{{ u.id }}</td>
+                                    <td><strong>{{ u.nome }}</strong></td>
+                                    <td class="mono-cell">{{ u.email }}</td>
+                                    <td>
+                                        {% if u.role == 'admin_geral' %}
+                                            <span class="workspace-pill workspace-pill--geral">Administrador Geral</span>
+                                        {% else %}
+                                            <span class="badge badge-tratamento">Administrador de UBS</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        {% if u.ubs %}
+                                            <span class="ubs-tag">{{ u.ubs }}</span>
+                                        {% else %}
+                                            <span style="color:var(--text-muted); font-size:13px;">Todas (Somente Leitura)</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <div class="status-stack">
+                                            {% if u.ativo %}
+                                                <span class="badge badge-ativo">Ativo</span>
+                                            {% else %}
+                                                <span class="badge badge-inativo">Inativo</span>
+                                            {% endif %}
+                                            {% if u.solicitou_redefinicao %}
+                                                <span class="badge badge-warning">Redefinição solicitada</span>
+                                            {% elif u.deve_alterar_senha %}
+                                                <span class="badge badge-tratamento">Troca pendente</span>
+                                            {% endif %}
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <div class="table-actions">
+                                            <a href="{{ url_for('usuarios.usuario_editar', usuario_id=u.id) }}"
+                                               class="btn btn-primary btn-sm">{{ 'Redefinir Senha' if u.solicitou_redefinicao else 'Editar' }}</a>
+                                            <form method="POST" action="{{ url_for('usuarios.usuario_alternar_status', usuario_id=u.id) }}">
+                                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                                <button type="submit" class="btn btn-warning btn-sm">
+                                                    {{ 'Inativar' if u.ativo else 'Ativar' }}
+                                                </button>
+                                            </form>
+                                            <form method="POST"
+                                                  action="{{ url_for('usuarios.usuario_excluir', usuario_id=u.id) }}"
+                                                  onsubmit="return confirm('Confirma excluir este usuário?');">
+                                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                                <button type="submit" class="btn btn-danger btn-sm">Excluir</button>
+                                            </form>
+                                        </div>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="alert alert-warning" style="margin-top: 12px;">Nenhum usuário encontrado com os filtros aplicados.</div>
+            {% endif %}
+        </section>
+    </main>
+{% endblock %}

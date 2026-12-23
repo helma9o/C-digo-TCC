@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ValidaAPS Mirador</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+        body {
+            margin: 0;
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            color: #ffffff;
+            background:
+                radial-gradient(circle at 18% 20%, rgba(15, 138, 95, 0.35) 0%, transparent 45%),
+                radial-gradient(circle at 82% 80%, rgba(245, 183, 0, 0.22) 0%, transparent 45%),
+                linear-gradient(135deg, #061835 0%, #10449a 55%, #0b6b53 100%);
+            overflow: hidden;
+            user-select: none;
+        }
+        .splash-card {
+            width: 390px;
+            padding: 36px 32px;
+            border-radius: 20px;
+            text-align: center;
+            background: rgba(7, 29, 61, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            box-shadow: 0 24px 56px rgba(0, 0, 0, 0.42);
+            position: relative;
+            overflow: hidden;
+        }
+        .splash-card::before {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 5px;
+            background: linear-gradient(90deg, #168821 0%, #f5b700 50%, #2563eb 100%);
+        }
+        .logo {
+            width: 84px;
+            height: 84px;
+            margin-bottom: 14px;
+            filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.35));
+        }
+        .pill {
+            display: inline-block;
+            font-size: 10.5px;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.14);
+            border: 1px solid rgba(255, 255, 255, 0.24);
+            margin-bottom: 10px;
+        }
+        h1 {
+            margin: 0 0 6px;
+            font-size: 26px;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+        }
+        h1 span {
+            color: #f5b700;
+        }
+        p {
+            margin: 0 0 22px;
+            font-size: 13.5px;
+            color: rgba(255, 255, 255, 0.85);
+        }
+        .progress-track {
+            width: 100%;
+            height: 6px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.16);
+            overflow: hidden;
+        }
+        .progress-bar {
+            width: 42%;
+            height: 100%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #2ecc71, #f5b700);
+            animation: slide 1.3s ease-in-out infinite;
+        }
+        @keyframes slide {
+            0% { transform: translateX(-110%); }
+            100% { transform: translateX(260%); }
+        }
+    </style>
+</head>
+<body>
+    <div class="splash-card">
+        <img src="assets/logo-validaaps.svg" alt="ValidaAPS Mirador" class="logo" />
+        <div><span class="pill">VERSÃO DESKTOP • SUS MIRADOR - MA</span></div>
+        <h1>ValidaAPS <span>Mirador</span></h1>
+        <p>Iniciando servidor local e banco de dados...</p>
+        <div class="progress-track">
+            <div class="progress-bar"></div>
+        </div>
+    </div>
+</body>
+</html>
